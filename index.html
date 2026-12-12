@@ -1,0 +1,1714 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<!-- Sécurité : la page n'exécute que son propre code et ne parle qu'au service météo. Les données restent sur le téléphone. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.open-meteo.com https://geocoding-api.open-meteo.com https://air-quality-api.open-meteo.com; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mes Courses">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#08080b">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" type="image/png" href="icon.png">
+<title>Mes Courses</title>
+<style>
+:root{
+  --page:#08080b;--carte:#131318;--carte2:#1a1a21;--carte3:#22222b;
+  --encre:#f4f4f7;--encre2:#a1a1ad;--encre3:#64646f;--bord:rgba(255,255,255,.07);--bord2:rgba(255,255,255,.12);
+  --grille:rgba(255,255,255,.07);--axe:rgba(255,255,255,.18);
+  --accent:#ff6b35;--accent2:#ff2d6f;--grad:linear-gradient(135deg,#ff8a3d 0%,#ff4d5a 55%,#ff2d6f 100%);
+  --bleu:#4da3ff;--orange:#ff8a4c;
+  --good:#30d158;--warning:#ffd60a;--serious:#ff9f0a;--critical:#ff453a;--low:#8e8e98;--vert-texte:#4ade80;
+  --ombre:0 1px 0 rgba(255,255,255,.04) inset,0 10px 30px -12px rgba(0,0,0,.7);
+  --ressort:cubic-bezier(.34,1.56,.64,1);--doux:cubic-bezier(.22,1,.36,1);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--page);color:var(--encre);overflow-x:hidden}
+body{font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,"Segoe UI",sans-serif;padding-bottom:calc(92px + env(safe-area-inset-bottom));-webkit-font-smoothing:antialiased;letter-spacing:-.005em;
+  background:radial-gradient(1200px 600px at 100% -10%,rgba(255,77,90,.10),transparent 60%),radial-gradient(900px 500px at -20% 10%,rgba(77,163,255,.08),transparent 60%),var(--page);background-attachment:fixed;min-height:100vh}
+button,input,select,textarea{font:inherit;color:inherit}
+::selection{background:rgba(255,107,53,.35)}
+
+/* ---------- en-tête et barre d'onglets */
+header{position:sticky;top:0;z-index:20;display:grid;grid-template-columns:92px 1fr 92px;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;
+  background:rgba(8,8,11,.72);backdrop-filter:saturate(1.8) blur(20px);-webkit-backdrop-filter:saturate(1.8) blur(20px);border-bottom:1px solid var(--bord)}
+header b{text-align:center;font-size:16px;font-weight:650;letter-spacing:-.01em}
+header>:last-child{justify-self:end}
+main{max-width:620px;margin:0 auto;padding:18px 16px;display:flex;flex-direction:column;gap:14px}
+nav{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:20;width:min(560px,calc(100% - 20px));display:flex;padding:6px;
+  background:rgba(22,22,28,.78);backdrop-filter:saturate(1.8) blur(24px);-webkit-backdrop-filter:saturate(1.8) blur(24px);border:1px solid var(--bord2);border-radius:24px;box-shadow:0 12px 40px rgba(0,0,0,.55)}
+nav .pastille-nav{position:absolute;top:6px;bottom:6px;left:6px;width:calc((100% - 12px)/5);border-radius:18px;background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,.05));border:1px solid rgba(255,255,255,.08);
+  transition:transform .45s var(--ressort);pointer-events:none}
+nav button{position:relative;flex:1;border:0;background:none;padding:7px 0 6px;font-size:10.5px;font-weight:600;color:var(--encre3);display:flex;flex-direction:column;align-items:center;gap:2px;transition:color .25s}
+nav button span{font-size:21px;filter:grayscale(1) brightness(.8);opacity:.6;transition:transform .35s var(--ressort),filter .25s,opacity .25s}
+nav button.on{color:var(--encre)}
+nav button.on span{filter:none;opacity:1;transform:translateY(-2px) scale(1.12)}
+
+/* ---------- textes */
+h1{font-size:34px;margin:0;letter-spacing:-.035em;font-weight:800;line-height:1.1}
+h2{font-size:17px;margin:0;letter-spacing:-.015em;font-weight:700}
+p{margin:0}
+.muted{color:var(--encre2);font-size:14px}
+.petit{font-size:13px}
+.degrade{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.surtitre{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--encre3)}
+
+/* ---------- cartes */
+.carte{position:relative;background:linear-gradient(180deg,var(--carte2),var(--carte));border:1px solid var(--bord);border-radius:22px;padding:16px;display:flex;flex-direction:column;gap:12px;box-shadow:var(--ombre)}
+.carte.vedette{background:radial-gradient(120% 140% at 0% 0%,rgba(255,107,53,.22),transparent 55%),radial-gradient(120% 140% at 100% 100%,rgba(255,45,111,.18),transparent 55%),linear-gradient(180deg,#1c1a20,#141318);border-color:rgba(255,120,90,.22)}
+
+/* ---------- boutons */
+.btn{position:relative;overflow:hidden;display:block;text-align:center;border:0;border-radius:16px;padding:14px 18px;color:#fff;font-weight:700;font-size:16px;width:100%;cursor:pointer;
+  background:var(--grad);box-shadow:0 8px 24px -8px rgba(255,77,90,.65),0 1px 0 rgba(255,255,255,.25) inset;transition:transform .18s var(--ressort),box-shadow .2s,filter .2s;user-select:none;-webkit-user-select:none}
+.btn:active{transform:scale(.965);filter:brightness(1.08)}
+.btn.bleu{background:linear-gradient(135deg,#5ab0ff,#3a7bff);box-shadow:0 8px 24px -8px rgba(58,123,255,.7),0 1px 0 rgba(255,255,255,.25) inset}
+.btn.ghost{background:var(--carte3);color:var(--encre);border:1px solid var(--bord2);box-shadow:0 1px 0 rgba(255,255,255,.05) inset}
+.btn.danger{background:rgba(255,69,58,.1);color:var(--critical);border:1px solid rgba(255,69,58,.35);box-shadow:none}
+.btn.petit{width:auto;padding:9px 14px;font-size:14px;border-radius:13px;display:inline-block}
+.btn.rond{width:40px;height:40px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:18px}
+.btn.tourne{animation:tourne 1s linear infinite}
+.onde{position:absolute;border-radius:50%;background:rgba(255,255,255,.35);transform:scale(0);animation:onde .6s var(--doux) forwards;pointer-events:none}
+@keyframes onde{to{transform:scale(1);opacity:0}}
+@keyframes tourne{to{transform:rotate(360deg)}}
+input[type=file]{display:none}
+
+/* ---------- mises en page */
+.ligne{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}
+.ligne>.champ{flex:1;min-width:120px}
+.deux{display:flex;gap:10px}.deux>*{flex:1;min-width:0}
+.trois{display:flex;justify-content:space-around;text-align:center}
+.trois b{display:block;font-size:24px;letter-spacing:-.03em}.trois span{font-size:12px;color:var(--encre2)}
+
+/* ---------- contrôles segmentés, puces, interrupteurs */
+.seg{display:flex;background:rgba(255,255,255,.05);border:1px solid var(--bord);border-radius:15px;padding:4px;gap:4px}
+.seg button{flex:1;border:0;background:none;padding:10px 4px;border-radius:11px;color:var(--encre2);font-weight:650;font-size:15px;transition:color .2s,background .25s}
+.seg button.on{background:var(--grad);color:#fff;box-shadow:0 6px 16px -6px rgba(255,77,90,.7)}
+.seg.mini{border-radius:11px;padding:3px}.seg.mini button{padding:4px 10px;font-size:13px;border-radius:8px}
+.puces{display:flex;flex-wrap:wrap;gap:8px}
+.puce{position:relative;overflow:hidden;border:1px solid var(--bord2);background:var(--carte2);border-radius:999px;padding:8px 14px;font-size:14px;font-weight:650;color:var(--encre2);transition:transform .2s var(--ressort)}
+.puce:active{transform:scale(.94)}
+.puce.on{background:var(--grad);color:#fff;border-color:transparent;box-shadow:0 4px 16px rgba(255,77,90,.35)}
+.puce.barre{color:var(--critical);border-color:rgba(255,69,58,.4);background:rgba(255,69,58,.1);text-decoration:line-through}
+.inter{width:52px;height:32px;border-radius:16px;border:0;background:#2c2c35;position:relative;flex:none;transition:background .3s}
+.inter i{position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:left .3s var(--ressort);box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.inter.on{background:var(--good)}.inter.on i{left:23px}
+.inter.flash i{animation:interOff .35s var(--ressort)}.inter.on.flash i{animation:interOn .35s var(--ressort)}
+@keyframes interOn{from{left:3px}to{left:23px}}
+@keyframes interOff{from{left:23px}to{left:3px}}
+.flash:not(.inter){animation:pop .4s var(--ressort)}
+@keyframes pop{0%{transform:scale(.9)}100%{transform:scale(1)}}
+
+/* ---------- pastilles d'état */
+.badge{display:flex;align-items:center;gap:8px}
+.badge.petit{font-size:12px;font-weight:650;white-space:nowrap;color:var(--encre2)}
+.pastille{width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#0b0b0f;font-size:11px;font-weight:900;flex:none;background:var(--c);box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 18%,transparent)}
+.badge.petit .pastille{width:16px;height:16px;font-size:9px;box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 18%,transparent)}
+.good{--c:var(--good)}.warning{--c:var(--warning)}.serious{--c:var(--serious)}.critical{--c:var(--critical)}.low{--c:var(--low)}.prevue{--c:var(--bleu)}
+.etoiles{color:var(--warning);letter-spacing:1px;text-shadow:0 0 12px rgba(255,214,10,.35)}.etoiles span{color:#33333d;text-shadow:none}
+
+/* ---------- stats */
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stat{background:linear-gradient(180deg,var(--carte2),var(--carte));border:1px solid var(--bord);border-radius:18px;padding:13px 14px;box-shadow:var(--ombre)}
+.stat .sl{font-size:12px;color:var(--encre2);font-weight:600}.stat .sv{font-size:25px;font-weight:800;letter-spacing:-.035em;margin-top:2px}
+.delta{font-size:12.5px;font-weight:650;color:var(--encre3)}.delta.up{color:var(--vert-texte)}.delta.down{color:var(--critical)}
+
+/* ---------- champs */
+.champ{display:flex;flex-direction:column;gap:6px}
+.champ span{font-size:12px;color:var(--encre2);font-weight:650;letter-spacing:.01em}
+.champ input,.champ textarea,.champ select{border:1px solid var(--bord2);border-radius:14px;padding:12px 13px;font-size:16px;background:var(--carte2);width:100%;-webkit-appearance:none;appearance:none;min-height:48px;color-scheme:dark;transition:border-color .2s,box-shadow .2s}
+.champ input:focus,.champ textarea:focus,.champ select:focus{outline:0;border-color:rgba(255,107,53,.7);box-shadow:0 0 0 4px rgba(255,107,53,.15)}
+.champ textarea{min-height:90px;resize:vertical}
+.champ textarea.mono{font-family:ui-monospace,Menlo,monospace;font-size:13px;min-height:170px}
+::placeholder{color:var(--encre3)}
+
+/* ---------- aujourd'hui */
+.vedette-haut{display:flex;align-items:center;gap:16px}
+.anneau{position:relative;width:96px;height:96px;flex:none}
+.anneau svg{width:96px;height:96px;transform:rotate(-90deg)}
+.anneau .fond{stroke:rgba(255,255,255,.08)}
+.anneau .arc{stroke:url(#gradAnneau);stroke-linecap:round;transition:stroke-dashoffset 1s var(--doux)}
+.anime .anneau .arc{animation:anneau 1.2s var(--doux) both}
+@keyframes anneau{from{stroke-dashoffset:1}}
+.anneau .val{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.anneau .val b{font-size:28px;letter-spacing:-.04em;line-height:1}.anneau .val small{font-size:10px;color:var(--encre2);font-weight:700;letter-spacing:.08em}
+.cr-h{font-size:24px;font-weight:800;letter-spacing:-.035em}
+.creneau{background:rgba(255,255,255,.035);border:1px solid var(--bord);border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:4px;transition:border-color .3s,background .3s}
+.creneau.choisi{background:rgba(255,107,53,.08);border-color:rgba(255,107,53,.45)}
+.cr-t{font-size:11px;color:var(--encre2);font-weight:800;letter-spacing:.12em}
+.alerte{color:#ff8a80;font-size:13px}
+.heures{display:flex;gap:7px;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:none;scroll-snap-type:x proximity}
+.heures::-webkit-scrollbar{display:none}
+.heure{flex:none;width:52px;display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 0 8px;border-radius:16px;background:rgba(255,255,255,.04);border:1px solid var(--bord);scroll-snap-align:start}
+.heure small{font-size:12px;color:var(--encre2)}.heure b{font-size:12px}
+.heure .jauge{width:6px;height:34px;border-radius:3px;background:rgba(255,255,255,.07);display:flex;align-items:flex-end;overflow:hidden}
+.heure .jauge i{display:block;width:100%;border-radius:3px;background:var(--c);box-shadow:0 0 10px var(--c)}
+.anime .heure .jauge i{animation:monteH .8s var(--doux) both}
+@keyframes monteH{from{height:0}}
+
+/* ---------- séances */
+.seance{position:relative;background:linear-gradient(90deg,color-mix(in srgb,var(--t) 14%,transparent),transparent 45%),var(--carte2);border:1px solid var(--bord);border-radius:18px;padding:13px 14px 13px 18px;display:flex;flex-direction:column;gap:5px;cursor:pointer;transition:transform .2s var(--ressort),border-color .2s;overflow:hidden}
+.seance::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:4px;border-radius:0 4px 4px 0;background:var(--t);box-shadow:0 0 14px var(--t)}
+.seance:active{transform:scale(.98)}
+.seance.manque{opacity:.55}.seance.manque .st{text-decoration:line-through}
+.sh{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.si{font-size:11px;color:var(--encre2);font-weight:750;letter-spacing:.06em}
+.st{font-size:17px;font-weight:750;letter-spacing:-.02em}.sd{font-size:14px;color:#d6d6de}
+.raison{font-size:13px;color:var(--encre2);font-style:italic}
+.fait-txt{font-size:13px;color:var(--vert-texte)}
+.nav-sem{display:flex;justify-content:space-between;align-items:center;text-align:center}
+.nav-sem b{font-size:18px;letter-spacing:-.02em}
+.jour{display:flex;flex-direction:column;gap:8px}
+.jh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.jh b{font-size:15px;margin-right:auto;letter-spacing:-.01em}.jh b.auj{color:var(--accent)}.jh b.passe{color:var(--encre3)}
+.repos{font-size:13px;color:var(--encre3);padding-left:2px}
+.rec{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--bord);font-size:14px}
+.rec:last-child{border-bottom:0}.droite{text-align:right}
+.cliquable{cursor:pointer;transition:transform .2s var(--ressort)}.cliquable:active{transform:scale(.98)}
+.retiree{opacity:.5}
+
+/* ---------- chaussures */
+.ch-h{display:flex;justify-content:space-between;gap:8px;font-size:17px;align-items:baseline}.ch-h small{color:var(--encre2);font-weight:500}
+.barre{height:10px;background:rgba(255,255,255,.07);border-radius:5px;overflow:hidden}
+.barre i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 60%,#fff 0%),var(--c));box-shadow:0 0 12px var(--c)}
+.anime .barre i{animation:remplit 1.1s var(--doux) both}
+@keyframes remplit{from{width:0}}
+
+/* ---------- réglages */
+.pas{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px}
+.pas>div{display:flex;align-items:center;gap:8px}.pas b{min-width:46px;text-align:center;font-size:17px;letter-spacing:-.02em}
+ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:5px;font-size:14px;color:var(--encre2)}
+ol b{color:var(--encre)}
+code{font-family:ui-monospace,Menlo,monospace;font-size:13px;background:rgba(255,255,255,.08);border-radius:6px;padding:2px 6px}
+
+/* ---------- bandeaux */
+.bandeau{border-radius:16px;padding:12px 14px;display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:14px;animation:descend .45s var(--ressort) both;backdrop-filter:blur(10px)}
+.bandeau.erreur{background:rgba(255,69,58,.12);border:1px solid rgba(255,69,58,.35);color:#ffb3ad}
+.bandeau.ok{background:rgba(48,209,88,.12);border:1px solid rgba(48,209,88,.35);color:#9ef0b3}
+@keyframes descend{from{opacity:0;transform:translateY(-12px) scale(.98)}}
+p.erreur{color:var(--critical);font-size:14px}
+
+/* ---------- graphiques */
+.lecture{font-size:13px;color:var(--encre2);min-height:19px}.lecture b{color:var(--encre)}
+.legende{display:flex;gap:14px;font-size:12px;color:var(--encre2)}
+.legende i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+svg.graph{width:100%;height:auto;display:block;overflow:visible}
+svg.graph text{font-size:10px;fill:var(--encre3)}
+.anime svg.graph .b{transform-box:fill-box;transform-origin:50% 100%;animation:monte .8s var(--doux) both}
+@keyframes monte{from{transform:scaleY(0)}}
+.anime svg.graph .trace{stroke-dasharray:1;animation:trace 1.4s var(--doux) both}
+@keyframes trace{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+.anime svg.graph .pt{animation:apparait .5s .9s both}
+@keyframes apparait{from{opacity:0}}
+.hbars{display:flex;flex-direction:column;gap:10px}
+.hbar{display:flex;align-items:center;gap:8px;font-size:13px}
+.hl{width:104px}.hl small{color:var(--encre2)}
+.hb{flex:1;height:12px;background:rgba(255,255,255,.05);border-radius:6px;overflow:hidden}
+.hb i{display:block;height:12px;background:linear-gradient(90deg,#3a7bff,#4da3ff);border-radius:6px;min-width:2px}
+.anime .hb i{animation:remplit 1s var(--doux) both}
+.hv{width:58px;text-align:right}
+
+/* ---------- vides et chargement */
+.vide{text-align:center;padding:30px 14px;display:flex;flex-direction:column;gap:12px;align-items:center}
+.vide .gros{font-size:54px;animation:flotte 3s ease-in-out infinite}
+@keyframes flotte{50%{transform:translateY(-8px)}}
+.squelette{height:120px;border-radius:18px;background:linear-gradient(90deg,rgba(255,255,255,.04) 25%,rgba(255,255,255,.09) 50%,rgba(255,255,255,.04) 75%);background-size:200% 100%;animation:brille 1.4s linear infinite}
+@keyframes brille{to{background-position:-200% 0}}
+
+/* ---------- lumière du jour */
+.soleil-ligne{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:6px;background:linear-gradient(90deg,rgba(91,75,138,.25),rgba(255,159,67,.14),rgba(255,214,10,.12),rgba(255,159,67,.14),rgba(91,75,138,.25));border:1px solid var(--bord);border-radius:16px;padding:10px 6px;text-align:center}
+.soleil-ligne small{display:block;font-size:11px;color:var(--encre2);font-weight:600}.soleil-ligne b{font-size:16px;letter-spacing:-.02em}
+
+/* ---------- facteurs météo expliqués */
+.facteurs{display:flex;flex-direction:column;gap:6px}
+.fact{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;padding:8px 10px;border-radius:14px;background:rgba(255,255,255,.035);border:1px solid var(--bord)}
+.fact .fi{width:34px;height:34px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:18px;background:color-mix(in srgb,var(--c) 16%,transparent)}
+.fact .ft{min-width:0}.fact .ft b{font-size:14px}.fact .ft span{font-size:14px;color:var(--encre)}
+.fact .ft small{display:block;font-size:12px;color:var(--encre2);line-height:1.3}
+.fp{min-width:38px;text-align:center;font-size:12.5px;font-weight:800;padding:4px 8px;border-radius:999px;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent);border:1px solid color-mix(in srgb,var(--c) 35%,transparent)}
+.autres{display:flex;flex-direction:column}
+.autre{display:grid;grid-template-columns:70px 1fr auto;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--bord);font-size:13.5px}
+.autre:last-child{border-bottom:0}.ah{font-weight:700;color:var(--encre2)}.ar{min-width:0}
+.np{font-size:12px;font-weight:800;padding:2px 8px;border-radius:999px;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent)}
+.tenue{display:flex;flex-wrap:wrap;gap:6px}
+.tenue span{font-size:13px;padding:7px 11px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--bord)}
+.heure.dans{background:rgba(255,107,53,.12);border-color:rgba(255,107,53,.5)}
+.heure .hp,.heure .hv{font-size:10.5px;white-space:nowrap}
+.heure>i.lum{width:34px;height:4px;border-radius:2px;margin-top:3px}
+.lum{display:inline-block}.lum.nuit{background:#2a3566}.lum.crepuscule{background:#8a6fd1}.lum.bas{background:#ff9f43}.lum.jour{background:#ffd60a}
+.legende-lum{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--encre2)}
+.legende-lum i{width:14px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.conseil{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:14px;background:rgba(77,163,255,.08);border:1px solid rgba(77,163,255,.25);font-size:14px}
+.conseil>span{font-size:20px}.conseil small{display:block;font-size:12px;color:var(--encre2)}
+
+/* ---------- analyses */
+.sous-onglets button{font-size:14px}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stat .delta .up,.pred em.up{color:var(--vert-texte)}.stat .delta .down,.pred em.down{color:var(--critical)}
+.stat.grand{background:rgba(0,0,0,.2)}.stat.grand .sv{font-size:32px}.stat .sv small{font-size:15px;color:var(--encre2);font-weight:650}
+.predictions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pred{display:flex;flex-direction:column;gap:1px;padding:12px;border-radius:16px;background:rgba(255,255,255,.04);border:1px solid var(--bord)}
+.pred small{font-size:12px;color:var(--encre2);font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.pred b{font-size:24px;letter-spacing:-.035em}.pred span{font-size:13px;color:var(--encre2)}.pred em{font-style:normal;font-size:12px;font-weight:650}
+.allure-l{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--bord)}
+.allure-l:last-of-type{border-bottom:0}.allure-l .fi{font-size:20px;text-align:center}
+.allure-l small{display:block;font-size:12px;color:var(--encre2);font-weight:500}.allure-l b.droite{font-size:16px;white-space:nowrap}.allure-l b small{display:inline;margin-left:2px}
+.pile{display:flex;gap:2px;height:14px;border-radius:7px;overflow:hidden}
+.pile i{display:block;min-width:3px}
+.anime .pile{animation:remplit 1s var(--doux) both}
+.legende b{color:var(--encre);font-weight:700}
+.legende{flex-wrap:wrap}
+svg.graph text.moy{fill:var(--encre2);font-weight:600}
+.cal-leg{align-items:center;gap:4px}.cal-leg i{width:12px;height:12px;border-radius:3px;margin:0}.cal-leg span{margin:0 4px}
+.anime svg.cal rect{animation:apparait .6s .1s both}
+.hl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---------- chaussures (détail) */
+.tags{display:flex;gap:6px;margin-top:4px}
+.tag{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.07);color:var(--encre2)}
+.ch-km{font-size:26px;letter-spacing:-.04em}
+.barre{position:relative}
+.repere{position:absolute;top:0;bottom:0;width:2px;background:var(--page);opacity:.9}
+.mini-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.mini-stats div{background:rgba(255,255,255,.04);border:1px solid var(--bord);border-radius:12px;padding:8px 6px;text-align:center}
+.mini-stats small{display:block;font-size:10.5px;color:var(--encre2);font-weight:600}.mini-stats b{font-size:15px;letter-spacing:-.02em}
+.spark{display:flex;gap:6px;align-items:flex-end;height:78px}
+.spark>div{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;height:100%}
+.spark b{font-size:10.5px;color:var(--encre2);font-weight:650;min-height:14px}
+.spark span{flex:1;width:100%;max-width:28px;display:flex;align-items:flex-end}
+.spark i{display:block;width:100%;border-radius:4px 4px 1px 1px;background:linear-gradient(180deg,#6aabf1,#257de0)}
+.anime .spark i{animation:monteH .8s var(--doux) both}
+.spark small{font-size:10.5px;color:var(--encre3)}
+
+/* ---------- arrivée d'un écran : les blocs apparaissent en cascade */
+.anime>*{animation:entre .55s var(--doux) both}
+.anime>*:nth-child(2){animation-delay:.04s}.anime>*:nth-child(3){animation-delay:.08s}.anime>*:nth-child(4){animation-delay:.12s}
+.anime>*:nth-child(5){animation-delay:.16s}.anime>*:nth-child(6){animation-delay:.2s}.anime>*:nth-child(7){animation-delay:.24s}.anime>*:nth-child(n+8){animation-delay:.28s}
+@keyframes entre{from{opacity:0;transform:translateY(14px)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header id="entete"><span></span><b>Mes Courses</b><span></span></header>
+<main id="app"><div class="vide"><div class="gros">🏃‍♀️</div><p class="muted">Chargement…</p></div></main>
+<nav id="onglets"></nav>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="gradAnneau" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb03d"/><stop offset=".55" stop-color="#ff4d5a"/><stop offset="1" stop-color="#ff2d6f"/></linearGradient>
+</defs></svg>
+
+<script>
+"use strict";
+/* =====================================================================
+   Mes Courses : tout tient dans ce fichier.
+   Les données (sorties, programme, chaussures, réglages) restent dans
+   la mémoire du téléphone. Seule la météo est demandée à Open-Meteo.
+   ===================================================================== */
+
+// ------------------------------------------------------------ outils
+const JOURS = ["lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche"];
+const JOURS_C = ["lun","mar","mer","jeu","ven","sam","dim"];
+const MOIS = ["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
+const MOIS_C = ["janv","févr","mars","avr","mai","juin","juil","août","sept","oct","nov","déc"];
+const pad = n => String(n).padStart(2, "0");
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const versDate = s => { const [y, m, d] = s.slice(0, 10).split("-").map(Number); return new Date(y, m - 1, d); };
+const ajoute = (s, n) => { const d = versDate(s); d.setDate(d.getDate() + n); return iso(d); };
+const ecart = (a, b) => Math.round((versDate(b) - versDate(a)) / 864e5);
+const jsem = s => (versDate(s).getDay() + 6) % 7;            // 0 = lundi
+const debutSem = s => ajoute(s, -jsem(s));
+const jourLong = s => { const d = versDate(s); return `${JOURS[jsem(s)]} ${d.getDate()} ${MOIS[d.getMonth()]}`; };
+const jourCourt = s => { const d = versDate(s); return `${JOURS_C[jsem(s)]} ${d.getDate()} ${MOIS_C[d.getMonth()]}`; };
+const dateCourte = s => { const d = versDate(s); return `${d.getDate()} ${MOIS_C[d.getMonth()]}`; };
+const dateFr = s => { const d = versDate(s); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`; };
+function maintenant() { const d = new Date(); return { auj: iso(d), mn: d.getHours() * 60 + d.getMinutes() }; }
+function lireDate(t, annee) {
+  t = (t || "").trim(); let m;
+  if ((m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) return valide(+m[1], +m[2], +m[3]);
+  if ((m = t.match(/^(\d{1,2})[/.](\d{1,2})(?:[/.](\d{2,4}))?$/))) { let a = m[3] ? +m[3] : annee; if (a < 100) a += 2000; return valide(a, +m[2], +m[1]); }
+  return null;
+}
+function valide(y, mo, d) { const x = new Date(y, mo - 1, d); return x.getMonth() === mo - 1 && x.getDate() === d ? iso(x) : null; }
+const km = (m, n = 1) => (m / 1000).toFixed(n).replace(".", ",");
+const nombre = (x, n = 0) => Number(x).toFixed(n).replace(".", ",");
+function duree(s) { let h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); if (m === 60) { h++; m = 0; } return h ? `${h}h${pad(m)}` : `${m} min`; }
+function allure(spk) { if (!spk || spk <= 0 || !isFinite(spk)) return "–"; const t = Math.round(spk); return `${Math.floor(t / 60)}'${pad(t % 60)}"`; }
+const heureMin = mn => { const h = Math.floor(mn / 60), m = mn % 60; return m ? `${h}h${pad(m)}` : `${h}h`; };
+function variation(a, b) { if (!b) return null; const p = Math.round((a - b) / b * 100); return `${p > 0 ? "+" : ""}${p} %`; }
+const esc = x => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const nouvelId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+const num = v => { if (v == null) return null; let s = String(v).trim().replace(/\s/g, ""); if (!s) return null; if (s.includes(",") && !s.includes(".")) s = s.replace(",", "."); else s = s.replace(/,/g, ""); const n = parseFloat(s); return isFinite(n) ? n : null; };
+
+// ------------------------------------------------------------ modèles
+const REGLAGES_DEFAUT = { fc_max: 180, fc_repos: 55, t_min: 7, t_max: 16, moment: "matin", matin_debut: 6, matin_fin: 12, soir_debut: 16, soir_fin: 22, eviter_nuit: true, allergie: false, jours_impossibles: [], gps: true, ville: null };
+const TYPES = {
+  footing:    { nom: "Footing",       couleur: "#4da3ff", dure: false, cle: false, emoji: "🏃‍♀️" },
+  longue:     { nom: "Sortie longue", couleur: "#6a4ce2", dure: true,  cle: true,  emoji: "🛣️" },
+  fractionne: { nom: "Fractionné",    couleur: "#ec4647", dure: true,  cle: true,  emoji: "⚡" },
+  tempo:      { nom: "Tempo / seuil", couleur: "#f47230", dure: true,  cle: true,  emoji: "🔥" },
+  recup:      { nom: "Récupération",  couleur: "#00b894", dure: false, cle: false, emoji: "🌿" },
+  course:     { nom: "Course",        couleur: "#e8e8ee", dure: true,  cle: true,  emoji: "🏅" },
+  autre:      { nom: "Autre",         couleur: "#8e8e98", dure: false, cle: false, emoji: "•" },
+};
+const estCourse = a => a.sport === "run";
+const dateDe = a => a.debut.slice(0, 10);
+
+// ------------------------------------------------------------ mémoire du téléphone
+const PREFIXE = "mescourses:";
+function lire(cle, defaut) { try { const b = localStorage.getItem(PREFIXE + cle); return b == null ? defaut : JSON.parse(b); } catch { return defaut; } }
+function ecrire(cle, v) {
+  try { if (v == null) localStorage.removeItem(PREFIXE + cle); else localStorage.setItem(PREFIXE + cle, JSON.stringify(v)); }
+  catch (e) { signaler("Mémoire du téléphone pleine : " + e.message); }
+}
+
+// ------------------------------------------------------------ météo (Open-Meteo) et soleil
+const RAD = Math.PI / 180;
+/** Hauteur du soleil en degrés (négatif = sous l'horizon) à une minute locale. decalage = écart à UTC en secondes. */
+function hauteurSoleil(lat, lon, jour, minute, decalage) {
+  const [y, m, d] = jour.split("-").map(Number);
+  const n = (Date.UTC(y, m - 1, d, 0, minute) - decalage * 1000) / 864e5 - 10957.5; // jours depuis le 1er janvier 2000 à midi UTC
+  const g = (357.529 + 0.98560028 * n) * RAD, q = 280.459 + 0.98564736 * n;
+  const lam = (q + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * RAD, eps = (23.439 - 3.6e-7 * n) * RAD;
+  const dec = Math.asin(Math.sin(eps) * Math.sin(lam)), ra = Math.atan2(Math.cos(eps) * Math.sin(lam), Math.cos(lam));
+  const ha = (280.46061837 + 360.98564736629 * n + lon) * RAD - ra, phi = lat * RAD;
+  return Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(ha)) / RAD;
+}
+/** Début et fin de la clarté (crépuscule civil : soleil à 6° sous l'horizon) */
+function clarte(lat, lon, jour, decalage) {
+  let aube = null, nuit = null;
+  for (let mn = 0; mn < 1440; mn += 5) if (hauteurSoleil(lat, lon, jour, mn, decalage) >= -6) { if (aube == null) aube = mn; nuit = mn; }
+  return { aube, nuit };
+}
+const POLLENS = { alder_pollen: ["aulne", 100], birch_pollen: ["bouleau", 100], grass_pollen: ["graminées", 50], mugwort_pollen: ["armoise", 50], olive_pollen: ["olivier", 200], ragweed_pollen: ["ambroisie", 20] };
+async function qualiteAir(lat, lon) {
+  const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&hourly=european_aqi,pm2_5,${Object.keys(POLLENS).join(",")}&timezone=auto&forecast_days=5`;
+  const r = await fetch(url, { cache: "no-store" });
+  if (!r.ok) return {};
+  const h = (await r.json()).hourly, res = {};
+  h.time.forEach((t, i) => {
+    let pollen = null, nom = null;   // pollen : 1 = seuil « fort » du pollen le plus gênant
+    for (const [k, [n, fort]] of Object.entries(POLLENS)) { const x = h[k]?.[i]; if (x != null && (pollen == null || x / fort > pollen)) { pollen = x / fort; nom = n; } }
+    res[t] = { aqi: h.european_aqi?.[i] ?? null, pm25: h.pm2_5?.[i] ?? null, pollen, pollenNom: nom };
+  });
+  return res;
+}
+async function previsions(lat, lon) {
+  const H = ["temperature_2m","apparent_temperature","precipitation_probability","precipitation","wind_speed_10m","wind_gusts_10m","wind_direction_10m","uv_index","relative_humidity_2m","dew_point_2m","cloud_cover","visibility","weather_code"];
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&hourly=${H.join(",")}`
+    + `&daily=sunrise,sunset,temperature_2m_min,temperature_2m_max,weather_code,precipitation_sum&timezone=auto&forecast_days=14&wind_speed_unit=kmh`;
+  const [r, air] = await Promise.all([fetch(url, { cache: "no-store" }), qualiteAir(lat, lon).catch(() => ({}))]);
+  if (!r.ok) throw new Error(`Météo indisponible (${r.status})`);
+  const j = await r.json(), h = j.hourly, d = j.daily, dec = j.utc_offset_seconds || 0;
+  const v = (l, i, def) => (l?.[i] == null ? def : l[i]);
+  const minutes = t => +t.slice(11, 13) * 60 + +t.slice(14, 16);
+  const heures = h.time.map((t, i) => {
+    const pluie = v(h.precipitation, i, 0); let prob = h.precipitation_probability?.[i];
+    if (prob == null) prob = pluie > .5 ? 70 : pluie > .1 ? 40 : 10;
+    const temp = v(h.temperature_2m, i, 10), a = air[t] || {}, heure = +t.slice(11, 13);
+    return { date: t.slice(0, 10), heure, temp, ressenti: v(h.apparent_temperature, i, temp), prob, pluie,
+      pluie3h: [1, 2, 3].reduce((s, k) => s + v(h.precipitation, i - k, 0), 0),
+      vent: v(h.wind_speed_10m, i, 0), rafales: v(h.wind_gusts_10m, i, 0), dir: v(h.wind_direction_10m, i, 0), uv: v(h.uv_index, i, 0),
+      humidite: v(h.relative_humidity_2m, i, 60), rosee: v(h.dew_point_2m, i, temp - 5), nuages: v(h.cloud_cover, i, 50), visi: v(h.visibility, i, 20000),
+      code: v(h.weather_code, i, 0), soleil: hauteurSoleil(lat, lon, t.slice(0, 10), heure * 60 + 30, dec),
+      aqi: a.aqi ?? null, pm25: a.pm25 ?? null, pollen: a.pollen ?? null, pollenNom: a.pollenNom ?? null };
+  });
+  const jours = {};
+  d.time.forEach((t, i) => { jours[t] = { lever: minutes(d.sunrise[i]), coucher: minutes(d.sunset[i]), ...clarte(lat, lon, t, dec), tmin: v(d.temperature_2m_min, i, 0), tmax: v(d.temperature_2m_max, i, 0), code: v(d.weather_code, i, 0), pluie: v(d.precipitation_sum, i, 0) }; });
+  return { recu: Date.now(), lat, lon, dec, heures, jours, air: Object.keys(air).length > 0 };
+}
+async function chercherVille(nom) {
+  const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(nom)}&count=1&language=fr&format=json`);
+  const x = (await r.json()).results?.[0];
+  return x ? { nom: [x.name, x.admin1, x.country].filter(Boolean).join(", "), lat: x.latitude, lon: x.longitude } : null;
+}
+function emoji(c) {
+  if (c === 0) return "☀️"; if (c <= 2) return "🌤️"; if (c === 3) return "☁️"; if (c === 45 || c === 48) return "🌫️";
+  if (c >= 51 && c <= 57) return "🌦️"; if ((c >= 61 && c <= 67) || (c >= 80 && c <= 82)) return "🌧️";
+  if ((c >= 71 && c <= 77) || c === 85 || c === 86) return "🌨️"; if (c >= 95) return "⛈️"; return "🌡️";
+}
+
+// ------------------------------------------------------------ note de chaque heure : chaque facteur expliqué
+const RANG = { good: 0, warning: 1, serious: 2, critical: 3 };
+const etatPts = p => (p < 3 ? "good" : p < 10 ? "warning" : p < 25 ? "serious" : "critical");
+const DIRECTIONS = ["du nord", "du nord-est", "de l'est", "du sud-est", "du sud", "du sud-ouest", "de l'ouest", "du nord-ouest"];
+/** jour, bas (soleil rasant), crepuscule (pénombre) ou nuit */
+function lumiere(w, j) {
+  const e = w.soleil;
+  if (e == null) {   // anciennes prévisions : on se base sur le lever et le coucher
+    const mn = w.heure * 60 + 30;
+    if (!j) return "jour";
+    if (mn < j.lever - 25 || mn > j.coucher + 25) return "nuit";
+    if (mn < j.lever + 15 || mn > j.coucher - 15) return "crepuscule";
+    return "jour";
+  }
+  return e < -6 ? "nuit" : e < 0 ? "crepuscule" : e < 8 ? "bas" : "jour";
+}
+const LUMIERES = { jour: ["☀️", "Plein jour"], bas: ["🌅", "Soleil bas"], crepuscule: ["🌆", "Pénombre"], nuit: ["🌙", "Nuit noire"] };
+function facteurs(w, j, r) {
+  const F = [], R = Math.round;
+  const ajout = (cle, ic, nom, val, pts, etat, info) => F.push({ cle, ic, nom, val, pts: R(pts), etat: etat || etatPts(pts), info });
+  // température ressentie par rapport à la zone idéale choisie dans Réglages
+  let pt = 0, it = `dans ta zone idéale (${r.t_min}–${r.t_max}°)`;
+  if (w.ressenti < r.t_min) { pt = Math.min(40, (r.t_min - w.ressenti) * 3); it = `plus froid que ta zone idéale (${r.t_min}–${r.t_max}°)`; }
+  else if (w.ressenti > r.t_max) { pt = Math.min(50, (w.ressenti - r.t_max) * 4); it = `plus chaud que ta zone idéale (${r.t_min}–${r.t_max}°) : ralentis et bois`; }
+  ajout("temp", "🌡️", "Température", `${R(w.temp)}° · ressenti ${R(w.ressenti)}°`, pt, null, it);
+  // pluie
+  const pp = Math.min(45, w.prob * .3 + w.pluie * 18);
+  ajout("pluie", w.pluie >= .3 ? "🌧️" : "☂️", "Pluie", w.pluie >= .1 ? `${nombre(w.pluie, 1)} mm · ${R(w.prob)} %` : w.prob < 15 ? "sec" : `risque ${R(w.prob)} %`, pp, null,
+    pp < 3 ? "pas de pluie prévue" : w.pluie >= 1 ? "pluie franche" : w.pluie >= .3 ? "pluie faible" : "averses possibles");
+  if (w.code >= 95) ajout("orage", "⛈️", "Orage", "risque d'orage", 40, "critical", "ne cours pas à découvert");
+  // vent
+  const pv = Math.min(30, Math.max(0, w.vent - 15) * 1.2 + (w.rafales > 50 ? 10 : 0)), vers = DIRECTIONS[R(w.dir / 45) % 8];
+  ajout("vent", "💨", "Vent", `${R(w.vent)} km/h${w.rafales >= w.vent + 15 ? ` · rafales ${R(w.rafales)}` : ""}`, pv, null,
+    w.vent < 10 ? "calme" : w.vent < 20 ? `brise légère ${vers}` : `vent ${vers} : pars face au vent, rentre vent dans le dos`);
+  // lumière (hauteur du soleil)
+  const lum = lumiere(w, j), e = w.soleil, [li, ln] = LUMIERES[lum];
+  const eblouit = lum === "bas" && w.nuages < 40, couvert = w.nuages > 85 && lum !== "nuit" ? ", ciel très couvert" : "";
+  const lp = { jour: 0, bas: 0, crepuscule: r.eviter_nuit ? 12 : 3, nuit: r.eviter_nuit ? 40 : 8 }[lum];
+  const le = { jour: "good", bas: eblouit ? "warning" : "good", crepuscule: "warning", nuit: r.eviter_nuit ? "critical" : "serious" }[lum];
+  const linfo = {
+    jour: `soleil bien levé${e != null ? ` (${R(e)}° au-dessus de l'horizon)` : ""}${couvert}`,
+    bas: eblouit ? "soleil rasant : il peut éblouir, prends des lunettes" : `lumière douce${couvert}`,
+    crepuscule: "il fait à moitié clair : sois bien visible",
+    nuit: "il fait noir : frontale et vêtements réfléchissants" }[lum];
+  ajout("lumiere", li, "Lumière", ln, lp, le, linfo);
+  // lourdeur de l'air (point de rosée)
+  const ro = w.rosee, [pl, el, il] = ro < 13 ? [0, "good", "aucune sensation de lourdeur"] : ro < 16 ? [0, "good", "confortable"]
+    : ro < 18 ? [5, "warning", "un peu lourd : ralentis légèrement"] : ro < 21 ? [12, "serious", "lourd : ralentis de 10 à 20 s/km et bois"] : [25, "critical", "étouffant : séance facile seulement"];
+  ajout("lourd", "💧", "Humidité", `${R(w.humidite)} % · rosée ${R(ro)}°`, pl, el, il);
+  // UV, seulement de jour
+  if (lum === "jour" || lum === "bas") {
+    const pu = w.uv > 6 ? Math.min(20, (w.uv - 6) * 5) : 0;
+    ajout("uv", "🕶️", "UV", `indice ${R(w.uv)}`, pu, w.uv < 6 ? "good" : w.uv < 8 ? "warning" : "serious", w.uv < 3 ? "faibles" : w.uv < 6 ? "modérés : crème si plus d'une heure" : "forts : crème, casquette et lunettes");
+  }
+  // sol glissant
+  const neige = w.code >= 71 && w.code <= 86;
+  if (w.temp <= 1 && (w.pluie3h + w.pluie > .2 || neige)) ajout("sol", "🧊", "Sol", neige ? "neige" : "verglas possible", 20, "serious", "sol glissant : raccourcis la foulée, évite pavés et lignes blanches");
+  else if (w.temp <= 0) ajout("sol", "❄️", "Sol", "gel", 5, "warning", "plaques gelées possibles à l'ombre");
+  // brouillard
+  if (w.code === 45 || w.code === 48 || w.visi < 1000) ajout("brouillard", "🌫️", "Visibilité", w.visi < 1000 ? `${R(w.visi)} m` : "brouillard", 8, "warning", "les voitures te voient mal : couleurs vives");
+  // qualité de l'air (indice européen)
+  if (w.aqi != null) {
+    const a = w.aqi, [pa, ea, ia] = a <= 20 ? [0, "good", "très bonne"] : a <= 40 ? [0, "good", "bonne"] : a <= 60 ? [3, "warning", "moyenne"]
+      : a <= 80 ? [10, "serious", "médiocre : évite les grands axes"] : a <= 100 ? [20, "critical", "mauvaise : séance douce"] : [30, "critical", "très mauvaise : reporte si possible"];
+    ajout("air", "🍃", "Air", `indice ${R(a)}${w.pm25 != null ? ` · PM2,5 ${R(w.pm25)}` : ""}`, pa, ea, ia);
+  }
+  // pollen : compte seulement si l'option allergie est activée
+  if (w.pollen != null && (w.pollen >= .3 || r.allergie)) {
+    const p = w.pollen, fort = p >= 1, mod = p >= .3, pp2 = r.allergie ? (fort ? 15 : mod ? 6 : 0) : 0;
+    ajout("pollen", "🌼", "Pollen", `${w.pollenNom} · ${fort ? "fort" : mod ? "moyen" : "faible"}`, pp2, fort ? (r.allergie ? "serious" : "warning") : mod ? "warning" : "good",
+      r.allergie ? (fort ? "beaucoup de pollen : préfère après une pluie" : mod ? "un peu de pollen" : "peu de pollen") : "allergique ? active l'option dans Réglages");
+  }
+  return { liste: F, lum };
+}
+function noteHeure(w, j, r) {
+  const { liste, lum } = facteurs(w, j, r);
+  return { date: w.date, heure: w.heure, note: Math.max(0, Math.round(100 - liste.reduce((a, x) => a + x.pts, 0))), lumiere: lum, facteurs: liste,
+    penalites: liste.filter(x => x.pts >= 1).map(x => [x.cle, `${x.nom.toLowerCase()} ${x.val}`, x.pts]), w };
+}
+const fenetre = (r, m) => (m === "matin" ? [r.matin_debut, r.matin_fin] : [r.soir_debut, r.soir_fin]);
+const notesDuJour = (prev, jour, r) => prev.heures.filter(h => h.date === jour).map(h => noteHeure(h, prev.jours[jour], r));
+function meilleurCreneau(prev, jour, moment, dureeMin, r, pasAvant = 0) {
+  if (!prev || !prev.jours[jour]) return null;
+  const notes = notesDuJour(prev, jour, r);
+  if (!notes.length) return null;
+  const [d0, f0] = fenetre(r, moment), n = Math.max(1, Math.ceil(dureeMin / 60));
+  let best = null;
+  for (let dep = d0 * 60; dep + dureeMin <= f0 * 60; dep += 30) {
+    if (dep < pasAvant) continue;
+    const h0 = Math.floor(dep / 60), nh = n + (dep % 60 ? 1 : 0);
+    const hs = notes.filter(x => x.heure >= h0 && x.heure < h0 + nh);
+    if (!hs.length) continue;
+    const moy = hs.reduce((a, x) => a + x.note, 0) / hs.length;
+    const note = Math.round(.6 * moy + .4 * Math.min(...hs.map(x => x.note)));
+    if (!best || note > best.note) best = { date: jour, moment, debut: dep, fin: dep + dureeMin, note, hs };
+  }
+  if (!best) return null;
+  const hs = best.hs;
+  best.etoiles = Math.max(1, Math.round(best.note / 20));
+  best.resume = resume(hs);
+  best.ressenti = hs.reduce((a, h) => a + h.w.ressenti, 0) / hs.length;
+  // pour chaque facteur, la pire heure du créneau
+  const pire = {};
+  for (const h of hs) for (const f of h.facteurs) { const p = pire[f.cle]; if (!p || f.pts > p.pts || (f.pts === p.pts && RANG[f.etat] > RANG[p.etat])) pire[f.cle] = f; }
+  best.facteurs = Object.values(pire);
+  best.alertes = best.facteurs.filter(f => f.pts >= 8).sort((a, b) => b.pts - a.pts).map(f => `${f.nom.toLowerCase()} : ${f.val}`);
+  delete best.hs;
+  return best;
+}
+/** Les heures de la fenêtre hors du créneau choisi, regroupées par raison principale */
+function autresHeures(prev, jour, cr, r, pasAvant = 0) {
+  const [d0, f0] = fenetre(r, cr.moment), groupes = [];
+  const hs = notesDuJour(prev, jour, r).filter(x => x.heure >= d0 && x.heure < f0 && x.heure * 60 + 59 >= pasAvant && (x.heure * 60 + 60 <= cr.debut || x.heure * 60 >= cr.fin));
+  for (const x of hs) {
+    const pire = x.facteurs.reduce((m, f) => (f.pts > (m ? m.pts : 0) ? f : m), null);
+    const cle = pire && x.note < cr.note - 3 ? pire.cle + "|" + pire.val : "ok";
+    const g = groupes[groupes.length - 1];
+    if (g && g.cle === cle && g.fin === x.heure) { g.fin++; g.note = Math.max(g.note, x.note); }
+    else groupes.push({ cle, debut: x.heure, fin: x.heure + 1, f: cle === "ok" ? null : pire, note: x.note });
+  }
+  return groupes;
+}
+function tenue(cr, dureeMin) {
+  const t = cr.ressenti, l = [], f = k => cr.facteurs.find(x => x.cle === k);
+  if (t <= -5) l.push("🧣 Collant chaud, 3 couches, bonnet, gants épais, tour de cou");
+  else if (t <= 0) l.push("🧤 Collant, haut thermique + coupe-vent, bonnet, gants");
+  else if (t <= 5) l.push("🧥 Collant, manches longues + veste légère, gants fins");
+  else if (t <= 10) l.push("👕 Collant ou corsaire, manches longues");
+  else if (t <= 15) l.push("👕 Short ou corsaire, t-shirt (+ manchettes au départ)");
+  else if (t <= 21) l.push("🩳 Short et t-shirt léger");
+  else l.push("🩳 Short, débardeur, casquette");
+  if (f("pluie")?.pts >= 8) l.push("🧢 Veste imperméable légère et casquette à visière");
+  if (f("vent")?.pts >= 6 && t <= 15) l.push("🌬️ Coupe-vent");
+  const lum = f("lumiere");
+  if (lum && ["Pénombre", "Nuit noire"].includes(lum.val)) l.push("🔦 Frontale + gilet ou brassard réfléchissant");
+  if (lum && lum.val === "Soleil bas" && lum.etat === "warning") l.push("🕶️ Lunettes de soleil");
+  if (f("uv") && f("uv").etat !== "good") l.push("🧴 Crème solaire");
+  if (f("sol")) l.push("👟 Chaussures qui accrochent bien");
+  if ((t > 18 && dureeMin >= 45) || f("lourd")?.pts >= 5) l.push("💧 Bois avant de partir et emporte de l'eau");
+  else if (dureeMin >= 90) l.push("🍯 De l'eau et un gel ou une pâte de fruit");
+  return l;
+}
+function resume(hs) {
+  const moy = k => Math.round(hs.reduce((a, h) => a + h.w[k], 0) / hs.length);
+  const t = moy("temp"), res = moy("ressenti"), vent = Math.round(Math.max(...hs.map(h => h.w.vent))), pluie = Math.max(...hs.map(h => h.w.prob));
+  const lum = hs.some(h => h.lumiere === "nuit") ? "nuit" : hs.some(h => h.lumiere === "crepuscule") ? "pénombre" : "il fait jour";
+  return [`${t}°${res !== t ? ` (ressenti ${res}°)` : ""}`, pluie < 20 ? "sec" : `pluie ${Math.round(pluie)} %`, `vent ${vent} km/h`, lum].join(" · ");
+}
+const libelleCreneau = c => `${heureMin(c.debut)} – ${heureMin(c.fin)}`;
+const motNote = n => (n >= 85 ? "Idéal" : n >= 70 ? "Bien" : n >= 50 ? "Correct" : n >= 30 ? "Difficile" : "À éviter");
+const niveauNote = n => (n >= 70 ? "good" : n >= 50 ? "warning" : n >= 30 ? "serious" : "critical");
+
+// ------------------------------------------------------------ programme qui se réorganise
+const HORIZON = 13;
+function momentDuJour(jour, choix, r, auj, mn) {
+  if (choix[jour]) return choix[jour];
+  if (jour === auj && r.moment === "matin" && mn > fenetre(r, "matin")[1] * 60 - 45) return "soir";
+  return r.moment;
+}
+const fixe = s => s.fixe || s.type === "course";
+function construirePlan(seances, acts, prev, r, choix, places, auj, mn) {
+  const finH = ajoute(auj, HORIZON);
+  const parJour = {};
+  for (const a of acts) if (estCourse(a) && a.dist > 1000) (parJour[dateDe(a)] ||= []).push(a);
+  const utilisees = new Set(), items = new Map();
+  const ancre = s => (fixe(s) ? s.date : places[s.id] || s.date);
+  const creneau = (s, jour) => { const m = momentDuJour(jour, choix, r, auj, mn); return [m, meilleurCreneau(prev, jour, m, s.duree, r, jour === auj ? mn + 10 : 0)]; };
+  const faite = (s, a) => { utilisees.add(a.id); const d = dateDe(a); items.set(s.id, { seance: s, date: d, moment: momentDuJour(d, choix, r, auj, mn), creneau: null, statut: "fait", deplacee: d !== s.date, sortie: a }); };
+
+  // 1) séances déjà faites : une sortie le jour prévu, ou à 2 jours près dans la même semaine
+  const passees = seances.filter(s => ancre(s) <= auj).sort((a, b) => ancre(a).localeCompare(ancre(b)));
+  for (const s of passees) {
+    const libres = (parJour[ancre(s)] || []).filter(a => !utilisees.has(a.id));
+    if (libres.length) faite(s, libres.reduce((m, a) => (a.dist > m.dist ? a : m)));
+  }
+  for (const s of passees) {
+    if (items.has(s.id)) continue;
+    const a0 = ancre(s), faits = new Set([...items.values()].map(i => i.date));
+    for (const k of [0, -1, 1, -2, 2]) {
+      const d = ajoute(a0, k);
+      if (d > auj || debutSem(d) !== debutSem(a0) || faits.has(d)) continue;
+      const x = (parJour[d] || []).find(a => !utilisees.has(a.id));
+      if (x) { faite(s, x); break; }
+    }
+  }
+  // 2) à placer
+  const sem = debutSem(auj), aPlacer = [];
+  for (const s of seances) {
+    if (items.has(s.id)) continue;
+    const a0 = ancre(s);
+    if (a0 < auj) {
+      if (!fixe(s) && TYPES[s.type].cle && debutSem(a0) === sem) aPlacer.push([s, true]);
+      else items.set(s.id, { seance: s, date: a0, moment: r.moment, creneau: null, statut: "manque", deplacee: a0 !== s.date });
+      continue;
+    }
+    if (fixe(s) || s.date > finH) { const [m, c] = creneau(s, s.date); items.set(s.id, { seance: s, date: s.date, moment: m, creneau: c, statut: "prevu", deplacee: false }); continue; }
+    aPlacer.push([s, false]);
+  }
+  // 3) optimisation semaine par semaine
+  const parSem = {};
+  for (const [s, ratt] of aPlacer) (parSem[ratt ? sem : debutSem(s.date)] ||= []).push([s, ratt]);
+  for (const [semaine, liste] of Object.entries(parSem)) {
+    const occupes = new Set([...items.values()].filter(i => debutSem(i.date) === semaine && i.statut !== "manque").map(i => i.date));
+    const durs = new Set([...items.values()].filter(i => TYPES[i.seance.type].dure && i.statut !== "manque").map(i => i.date));
+    const ordre = [...liste].sort((a, b) => a[0].date.localeCompare(b[0].date));
+    const options = ordre.map(([s, ratt]) => {
+      const dure = TYPES[s.type].dure, opts = [];
+      for (let k = 0; k < 7; k++) {
+        const d = ajoute(semaine, k);
+        if (d < auj || (!ratt && Math.abs(ecart(s.date, d)) > 2)) continue;
+        if (d !== s.date && r.jours_impossibles.includes(jsem(d))) continue;
+        const [m, c] = creneau(s, d);
+        if (d === auj && !c) continue;
+        const meteo = c ? 100 - c.note : prev && d <= finH && prev.jours[d] ? 60 : 35;
+        const bouge = ratt ? 3 * ecart(auj, d) : 12 * Math.abs(ecart(s.date, d)); // ne bouge que si nettement mieux
+        opts.push({ date: d, cout: meteo * (dure ? 1 : .6) + bouge, moment: m, creneau: c });
+      }
+      opts.sort((a, b) => a.cout - b.cout);
+      opts.push({ date: null, cout: TYPES[s.type].cle ? 400 : 150 });
+      return opts;
+    });
+    const choisi = [];
+    const resoudre = (idx, garderOrdre) => {
+      let best = { cout: Infinity, choix: [] }; const pris = [];
+      const rec = (k, cout, dern) => {
+        if (cout >= best.cout) return;
+        if (k === idx.length) { best = { cout, choix: [...pris] }; return; }
+        const i = idx[k], dure = TYPES[ordre[i][0].type].dure;
+        for (const o of options[i]) {
+          const d = o.date;
+          if (d) {
+            if (occupes.has(d) || (garderOrdre && dern && d <= dern)) continue;
+            if (dure && (durs.has(ajoute(d, -1)) || durs.has(ajoute(d, 1)))) continue;
+            occupes.add(d); if (dure) durs.add(d);
+          }
+          pris.push(o); rec(k + 1, cout + o.cout, d && d > dern ? d : dern); pris.pop();
+          if (d) { occupes.delete(d); if (dure) durs.delete(d); }
+        }
+      };
+      rec(0, 0, "");
+      best.choix.forEach((o, k) => { const i = idx[k]; choisi[i] = o; if (o.date) { occupes.add(o.date); if (TYPES[ordre[i][0].type].dure) durs.add(o.date); } });
+    };
+    resoudre(ordre.map((_, i) => i).filter(i => !ordre[i][1]), true);   // séances de la semaine (ordre gardé)
+    resoudre(ordre.map((_, i) => i).filter(i => ordre[i][1]), false);   // puis rattrapages dans les jours libres
+    ordre.forEach(([s, ratt], i) => {
+      const o = choisi[i];
+      if (!o || !o.date) { items.set(s.id, { seance: s, date: s.date, moment: r.moment, creneau: null, statut: "sans-place", deplacee: false, raison: "Pas de jour libre adapté cette semaine : séance à sauter ou à placer à la main." }); return; }
+      const dep = o.date !== s.date;
+      const raison = ratt ? `Séance du ${jourLong(s.date)} pas encore faite : déplacée pour la rattraper.` : dep ? `Déplacée depuis ${jourLong(s.date)} pour avoir une meilleure météo.` : null;
+      items.set(s.id, { seance: s, date: o.date, moment: o.moment, creneau: o.creneau, statut: "prevu", deplacee: dep, raison });
+    });
+  }
+  return [...items.values()].sort((a, b) => a.date.localeCompare(b.date) || (a.creneau?.debut || 0) - (b.creneau?.debut || 0));
+}
+function datesRetenues(plan, places, auj) {
+  const res = { ...places };
+  for (const p of plan) {
+    if (p.statut === "manque" || p.statut === "sans-place" || (p.date < auj && p.statut !== "fait")) continue;
+    res[p.seance.id] = p.date;
+  }
+  return res;
+}
+
+// ------------------------------------------------------------ analyses
+const PERIODES = [["7j","7 jours"],["30j","30 jours"],["3m","3 mois"],["6m","6 mois"],["1a","1 an"],["tout","Tout"],["perso","Dates…"]];
+function periode(cle, auj, sorties, perso) {
+  const j = { "7j": 6, "30j": 29, "3m": 90, "6m": 182, "1a": 364 };
+  if (j[cle] != null) return [ajoute(auj, -j[cle]), auj];
+  if (cle === "tout") return [sorties.reduce((m, a) => (dateDe(a) < m ? dateDe(a) : m), auj), auj];
+  return perso || [ajoute(auj, -29), auj];
+}
+const sortiesEntre = (acts, de, a) => acts.filter(x => estCourse(x) && dateDe(x) >= de && dateDe(x) <= a);
+function totaux(s, de, a) {
+  const dist = s.reduce((t, x) => t + x.dist, 0), temps = s.reduce((t, x) => t + x.temps, 0);
+  const fc = s.filter(x => x.fc), tfc = fc.reduce((t, x) => t + x.temps, 0), semaines = Math.max(1, (ecart(de, a) + 1) / 7);
+  return { nb: s.length, dist, temps, deniv: s.reduce((t, x) => t + (x.deniv || 0), 0), allure: dist > 0 ? temps / (dist / 1000) : 0,
+    fc: tfc ? fc.reduce((t, x) => t + x.fc * x.temps, 0) / tfc : null, longue: Math.max(0, ...s.map(x => x.dist)), parSem: dist / 1000 / semaines,
+    actives: new Set(s.map(x => debutSem(dateDe(x)))).size, semaines: Math.max(1, Math.ceil((ecart(de, a) + 1) / 7)) };
+}
+function regroupe(s, de, a, r = null) {
+  const n = ecart(de, a) + 1, unite = n <= 14 ? "jour" : n <= 200 ? "semaine" : "mois", cles = [];
+  if (unite === "jour") for (let d = de; d <= a; d = ajoute(d, 1)) cles.push([d, String(versDate(d).getDate()), dateCourte(d)]);
+  else if (unite === "semaine") for (let d = debutSem(de); d <= a; d = ajoute(d, 7)) cles.push([d, dateCourte(d), `Semaine du ${dateCourte(d)}`]);
+  else { const x = versDate(de); x.setDate(1); while (iso(x) <= a) { cles.push([iso(x).slice(0, 7), MOIS_C[x.getMonth()], `${MOIS_C[x.getMonth()]} ${x.getFullYear()}`]); x.setMonth(x.getMonth() + 1); } }
+  const cle = x => (unite === "jour" ? dateDe(x) : unite === "semaine" ? debutSem(dateDe(x)) : dateDe(x).slice(0, 7));
+  const g = Object.fromEntries(cles.map(c => [c[0], []]));
+  for (const x of s) g[cle(x)]?.push(x);
+  return [unite, cles.map(([k, court, long]) => {
+    const l = g[k], dist = l.reduce((t, x) => t + x.dist, 0), temps = l.reduce((t, x) => t + x.temps, 0);
+    const fc = l.filter(x => x.fc && x.dist > 1000), batt = fc.reduce((t, x) => t + x.fc * x.temps / 60, 0);
+    const vd = l.filter(effortValable).map(x => vdot(x.dist, x.temps));
+    return { court, long, dist, temps, allure: dist > 500 ? temps / (dist / 1000) : null, eff: batt ? fc.reduce((t, x) => t + x.dist, 0) / batt : null, vdot: vd.length ? Math.max(...vd) : null, charge: r ? l.reduce((t, x) => t + charge(x, r), 0) : 0 };
+  })];
+}
+function zonesFc(s, fcMax) {
+  const z = [["Z1","Très facile",.6],["Z2","Endurance",.7],["Z3","Tempo",.8],["Z4","Seuil",.9],["Z5","Max",9]], t = [0,0,0,0,0];
+  for (const x of s) if (x.fc) t[z.findIndex(q => x.fc / fcMax < q[2])] += x.temps;
+  return z.map((q, i) => [q[0], q[1], t[i]]);
+}
+function charge(x, r) {
+  const mi = x.temps / 60;
+  if (!x.fc) return mi * .8;
+  const hrr = Math.min(1, Math.max(0, (x.fc - r.fc_repos) / (r.fc_max - r.fc_repos)));
+  return mi * hrr * .64 * Math.exp(1.92 * hrr);
+}
+function fatigueForme(acts, r, jusqua) {
+  const s = acts.filter(estCourse); if (!s.length) return [];
+  const pj = {}; for (const x of s) pj[dateDe(x)] = (pj[dateDe(x)] || 0) + charge(x, r);
+  const ka = 1 - Math.exp(-1 / 7), kc = 1 - Math.exp(-1 / 42); let fat = 0, forme = 0; const res = [];
+  for (let d = ajoute(Object.keys(pj).sort()[0], -1); d <= jusqua; d = ajoute(d, 1)) { const c = pj[d] || 0; fat += (c - fat) * ka; forme += (c - forme) * kc; res.push({ date: d, fatigue: fat, forme, charge: c }); }
+  return res;
+}
+function etatCharge(acts, r, auj) {
+  const s = fatigueForme(acts, r, auj), l = s[s.length - 1];
+  if (!l || l.forme < 5) return null;
+  const ratio = l.fatigue / l.forme;
+  if (ratio > 1.5) return { ratio, niveau: "serious", titre: "Charge en forte hausse", conseil: "Tu en fais beaucoup plus que d'habitude : risque de blessure. Fais les prochains footings très tranquilles, ou prends un jour de repos." };
+  if (ratio > 1.3) return { ratio, niveau: "warning", titre: "Charge un peu élevée", conseil: "Ta charge monte vite. Garde les footings vraiment faciles cette semaine." };
+  if (ratio < .8) return { ratio, niveau: "low", titre: "Charge en baisse", conseil: "Tu as levé le pied : bien pour récupérer, mais reprends progressivement." };
+  return { ratio, niveau: "good", titre: "Charge bien dosée", conseil: "Ta progression est régulière. Continue comme ça." };
+}
+/** Monotonie (Foster) : charge moyenne / écart-type sur 7 jours. Au-dessus de 2, les journées se ressemblent trop. */
+function monotonie(serie) {
+  const c = serie.slice(-7).map(x => x.charge); if (c.length < 7) return null;
+  const m = c.reduce((a, x) => a + x, 0) / 7, sd = Math.sqrt(c.reduce((a, x) => a + (x - m) ** 2, 0) / 7);
+  return sd ? m / sd : null;
+}
+/** Hausse du volume : semaine écoulée comparée à la moyenne des 3 précédentes */
+function hausseVolume(acts, auj) {
+  const lundi = debutSem(auj), km = d => sortiesEntre(acts, d, ajoute(d, 6)).reduce((t, x) => t + x.dist, 0) / 1000;
+  const der = km(ajoute(lundi, -7)), avant = [14, 21, 28].map(n => km(ajoute(lundi, -n))), moy = avant.reduce((a, x) => a + x, 0) / 3;
+  return { der, moy, pct: moy > 3 ? (der - moy) / moy * 100 : null };
+}
+
+// ---------- niveau : VO2max estimé (formules de Jack Daniels), prédictions et allures
+const vo2 = v => -4.6 + 0.182258 * v + 0.000104 * v * v;                                   // v en m/min
+const fracMax = t => 0.8 + 0.1894393 * Math.exp(-0.012778 * t) + 0.2989558 * Math.exp(-0.1932605 * t); // t en min
+const vdot = (dist, sec) => vo2(dist / (sec / 60)) / fracMax(sec / 60);
+const vitesseVo2 = x => (-0.182258 + Math.sqrt(0.182258 ** 2 + 4 * 0.000104 * (x + 4.6))) / (2 * 0.000104); // m/min
+const effortValable = x => estCourse(x) && x.dist >= 3000 && x.temps >= 720 && x.temps / (x.dist / 1000) >= 150 && x.temps / (x.dist / 1000) <= 600;
+function tempsPrevu(dist, v) {
+  let lo = dist / 1000 * 100, hi = dist / 1000 * 900;
+  for (let k = 0; k < 60; k++) { const m = (lo + hi) / 2; if (vdot(dist, m) > v) lo = m; else hi = m; }
+  return (lo + hi) / 2;
+}
+/** Meilleur effort des 90 jours qui finissent à « jusqua » */
+function niveau(acts, jusqua) {
+  const s = sortiesEntre(acts, ajoute(jusqua, -89), jusqua).filter(effortValable);
+  if (!s.length) return null;
+  const best = s.reduce((m, x) => (vdot(x.dist, x.temps) > vdot(m.dist, m.temps) ? x : m));
+  const v = vdot(best.dist, best.temps);
+  return { vdot: v, sortie: best, vma: vitesseVo2(v) * .06 };
+}
+const DISTANCES = [["5 km", 5000], ["10 km", 10000], ["Semi", 21097.5], ["Marathon", 42195]];
+const alluresVo2 = (v, f) => 60000 / vitesseVo2(v * f);  // secondes par km à un % du VO2max
+function alluresEntrainement(v) {
+  const am = tempsPrevu(42195, v) / 42.195;
+  return [
+    ["🏃‍♀️", "Endurance", "footing, sortie longue", alluresVo2(v, .72), alluresVo2(v, .62)],
+    ["🛣️", "Allure marathon", "blocs en allure dans les sorties longues", am - 4, am + 4],
+    ["🔥", "Seuil", "tempo, 3 × 10 min", alluresVo2(v, .89), alluresVo2(v, .85)],
+    ["⚡", "VMA", "fractionné long : 800 m à 1 200 m", alluresVo2(v, 1), alluresVo2(v, .96)],
+    ["🚀", "Vitesse", "fractionné court : 200 m à 400 m", alluresVo2(v, 1.1), alluresVo2(v, 1.05)],
+  ];
+}
+function records(s) {
+  const res = [];
+  if (s.length) { const l = s.reduce((m, x) => (x.dist > m.dist ? x : m)); res.push(["Plus longue sortie", `${km(l.dist)} km`, l]); }
+  for (const k of [5, 10, 21]) {
+    const ok = s.filter(x => x.dist >= k * 1000 && x.temps > 0);
+    if (ok.length) { const b = ok.reduce((m, x) => (x.temps / x.dist < m.temps / m.dist ? x : m)); res.push([`Meilleure allure sur ${k === 21 ? "semi" : k + " km"} ou plus`, allure(b.temps / (b.dist / 1000)) + "/km", b]); }
+  }
+  return res;
+}
+/** Semaines et mois les plus chargés, plus longue série de semaines sans trou */
+function sommets(s) {
+  const sem = {}, mois = {};
+  for (const x of s) { const w = debutSem(dateDe(x)), m = dateDe(x).slice(0, 7); sem[w] = (sem[w] || 0) + x.dist; mois[m] = (mois[m] || 0) + x.dist; }
+  const top = o => Object.entries(o).reduce((m, e) => (!m || e[1] > m[1] ? e : m), null);
+  const semaines = Object.keys(sem).sort(); let serie = 0, cur = 0, prec = null;
+  for (const w of semaines) { cur = prec && ecart(prec, w) === 7 ? cur + 1 : 1; serie = Math.max(serie, cur); prec = w; }
+  return { semaine: top(sem), mois: top(mois), serie };
+}
+
+// ------------------------------------------------------------ chaussures
+const USAGES = [["tout", "Polyvalente"], ["longue", "Sorties longues / amorti"], ["rapide", "Rapide : fractionné, tempo, course"], ["trail", "Trail"]];
+const USAGE_COURT = { tout: "Polyvalente", longue: "Amorti", rapide: "Rapide", trail: "Trail" };
+function sortiesAvec(ch, acts) {
+  return acts.filter(a => estCourse(a) && (ch.lien ? a.chaussure === ch.lien : dateDe(a) >= ch.achat && (!ch.retiree || dateDe(a) <= ch.retiree)));
+}
+function etatChaussure(ch, acts, auj) {
+  const s = sortiesAvec(ch, acts), dist = s.reduce((t, a) => t + a.dist, 0), temps = s.reduce((t, a) => t + a.temps, 0);
+  const total = (ch.km_depart || 0) + dist / 1000, pct = total / ch.km_max;
+  const age = Math.max(0, ecart(ch.achat, auj) / 30.4), kmDepuis = n => s.filter(a => dateDe(a) > ajoute(auj, -n)).reduce((t, a) => t + a.dist, 0) / 1000;
+  const parSem = kmDepuis(28) / 4;
+  const aChanger = !ch.retiree && parSem > .5 && total < ch.km_max ? ajoute(auj, Math.round((ch.km_max - total) / parSem * 7)) : null;
+  let niveau = "good", message = "En bon état";
+  if (pct >= 1) [niveau, message] = ["critical", "Kilométrage dépassé : à remplacer"];
+  else if (pct >= .9) [niveau, message] = ["serious", "Bientôt à remplacer"];
+  else if (pct >= .75) [niveau, message] = ["warning", "Pense à prévoir une nouvelle paire"];
+  else if (age >= 24) [niveau, message] = ["serious", "Plus de 2 ans : la mousse a perdu de son amorti"];
+  else if (age >= 18) [niveau, message] = ["warning", "Plus de 18 mois : la mousse vieillit même sans courir"];
+  if (ch.retiree) [niveau, message] = ["low", "Retirée"];
+  const mois = [];
+  for (let k = 5; k >= 0; k--) { const d = versDate(auj); d.setDate(1); d.setMonth(d.getMonth() - k); const m = iso(d).slice(0, 7); mois.push([MOIS_C[d.getMonth()], s.filter(a => dateDe(a).startsWith(m)).reduce((t, a) => t + a.dist, 0) / 1000]); }
+  return { ch, km: total, pct, age, parSem, km7: kmDepuis(7), km90: kmDepuis(90), aChanger, commander: aChanger ? ajoute(aChanger, -21) : null, niveau, message, nb: s.length,
+    allure: dist ? temps / (dist / 1000) : null, longue: Math.max(0, ...s.map(a => a.dist)), derniere: s.length ? dateDe(s[s.length - 1]) : null, mois,
+    coutKm: ch.prix && total > 0 ? ch.prix / total : null };
+}
+/** La paire la plus adaptée à une séance : bon usage, pas usée, la moins portée cette semaine */
+function chaussurePour(type, etats) {
+  const voulu = { fractionne: "rapide", tempo: "rapide", course: "rapide", longue: "longue" }[type] || "tout";
+  const ok = etats.filter(e => !e.ch.retiree && e.pct < 1);
+  if (!ok.length) return null;
+  const u = e => e.ch.usage || "tout";
+  const score = e => (u(e) === voulu ? 0 : u(e) === "tout" ? 1 : u(e) === "trail" ? 3 : 2) * 1000 + (type === "course" && e.km < 30 ? 500 : 0) + e.km7 * 10 + e.pct;
+  const e = [...ok].sort((a, b) => score(a) - score(b))[0];
+  return { e, raison: u(e) === voulu && voulu !== "tout" ? "faite pour ce type de séance" : ok.length > 1 ? "la moins portée cette semaine" : "ta paire du moment" };
+}
+
+// ------------------------------------------------------------ import du fichier Strava (zip ou activities.csv)
+function lireCsv(texte) {
+  if (texte.charCodeAt(0) === 0xfeff) texte = texte.slice(1);
+  const lignes = []; let ligne = [], champ = "", q = false;
+  for (let i = 0; i < texte.length; i++) {
+    const c = texte[i];
+    if (q) { if (c === '"') { if (texte[i + 1] === '"') { champ += '"'; i++; } else q = false; } else champ += c; }
+    else if (c === '"') q = true;
+    else if (c === ",") { ligne.push(champ); champ = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && texte[i + 1] === "\n") i++; ligne.push(champ); lignes.push(ligne); ligne = []; champ = ""; }
+    else champ += c;
+  }
+  if (champ || ligne.length) { ligne.push(champ); lignes.push(ligne); }
+  return lignes.filter(l => l.some(x => x.trim()));
+}
+const simple = t => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+const MOIS_EN = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+const MOIS_FR = { janv: 1, janvier: 1, fevr: 2, fevrier: 2, mars: 3, avr: 4, avril: 4, mai: 5, juin: 6, juil: 7, juillet: 7, aout: 8, sept: 9, septembre: 9, oct: 10, octobre: 10, nov: 11, novembre: 11, dec: 12, decembre: 12 };
+/** Date de l'export Strava (en heure UTC) -> heure locale "AAAA-MM-JJTHH:MM:SS" */
+function dateStrava(t) {
+  const s = simple(t); let m, y, mo, d, h, mi, se;
+  if ((m = s.match(/^([a-z]{3})[a-z]* (\d{1,2}) (\d{4}) (\d{1,2}) (\d{2}) (\d{2})(?: (am|pm))?$/)) && MOIS_EN[m[1]]) {
+    [mo, d, y, h, mi, se] = [MOIS_EN[m[1]], +m[2], +m[3], +m[4], +m[5], +m[6]];
+    if (m[7] === "pm" && h < 12) h += 12; if (m[7] === "am" && h === 12) h = 0;
+  } else if ((m = s.match(/^(\d{1,2}) ([a-z]+) (\d{4}) (\d{1,2}) (\d{2}) (\d{2})$/)) && MOIS_FR[m[2]]) {
+    [d, mo, y, h, mi, se] = [+m[1], MOIS_FR[m[2]], +m[3], +m[4], +m[5], +m[6]];
+  } else if ((m = String(t).match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/))) {
+    [y, mo, d, h, mi, se] = m.slice(1).map(Number);
+  } else if ((m = s.match(/^(\d{1,2}) (\d{1,2}) (\d{4}) (\d{1,2}) (\d{2}) (\d{2})$/))) {
+    [d, mo, y, h, mi, se] = m.slice(1).map(Number);
+  } else return null;
+  const x = new Date(Date.UTC(y, mo - 1, d, h, mi, se));
+  return isNaN(x) ? null : `${iso(x)}T${pad(x.getHours())}:${pad(x.getMinutes())}:${pad(x.getSeconds())}`;
+}
+function colonnes(entete) {
+  const h = entete.map(simple), tous = test => h.map((x, i) => (test(x) ? i : -1)).filter(i => i >= 0);
+  const un = test => tous(test)[0] ?? -1;
+  return {
+    id: un(x => /^(activity id|id de l activite|id activite|activite id)$/.test(x) || (x.includes("id") && x.includes("activit"))),
+    date: un(x => /^(activity date|date de l activite|date)$/.test(x) || (x.includes("date") && x.includes("activit"))),
+    nom: un(x => /^(activity name|nom de l activite|nom)$/.test(x) || (x.includes("nom") && x.includes("activit"))),
+    type: un(x => /^(activity type|type d activite|type de l activite|type)$/.test(x) || (x.includes("type") && x.includes("activit"))),
+    ecoule: tous(x => x.includes("elapsed") || x.includes("ecoule")),
+    mouvement: tous(x => x.includes("moving") || x.includes("deplacement") || x.includes("mouvement")),
+    distance: tous(x => x === "distance" || x.startsWith("distance")),
+    fc: un(x => (x.includes("average") || x.includes("moyenne")) && (x.includes("heart") || x.includes("cardiaque"))),
+    deniv: un(x => x === "elevation gain" || x.includes("denivele positif") || x.includes("gain d altitude") || x.includes("gain d elevation")),
+    materiel: un(x => x.includes("gear") || x.includes("equipement") || x.includes("materiel")),
+  };
+}
+function activitesDepuisCsv(texte) {
+  const l = lireCsv(texte);
+  if (l.length < 2) throw new Error("Le fichier est vide.");
+  const c = colonnes(l[0]);
+  if (c.date < 0 || !c.distance.length) throw new Error("Ce fichier ne ressemble pas à activities.csv de Strava (colonnes Date et Distance introuvables).");
+  const res = [], ignorees = { autres: 0, illisibles: 0 };
+  for (const row of l.slice(1)) {
+    const get = i => (i >= 0 ? row[i] : undefined);
+    const type = simple(get(c.type) || "");
+    const debut = dateStrava(get(c.date) || "");
+    // distance : la dernière colonne remplie (souvent en mètres) ; petite valeur = km
+    let dist = null; for (const i of [...c.distance].reverse()) { const v = num(row[i]); if (v != null && v > 0) { dist = v; break; } }
+    if (dist != null && dist < 300) dist *= 1000;
+    // durée : le temps en mouvement en priorité (sans les pauses), sinon le temps écoulé
+    let temps = null; for (const i of [...[...c.mouvement].reverse(), ...[...c.ecoule].reverse()]) { const v = num(row[i]); if (v != null && v > 0) { temps = v; break; } }
+    if (!debut || !dist || !temps) { ignorees.illisibles++; continue; }
+    const course = /run|course|trail|footing|jogging/.test(type) || (!type && dist > 0);
+    if (!course) { ignorees.autres++; continue; }
+    const fc = num(get(c.fc));
+    res.push({ id: "s" + (get(c.id) || debut), nom: (get(c.nom) || "Course").slice(0, 100), sport: "run", debut, dist: Math.round(dist), temps: Math.round(temps),
+      deniv: Math.round(num(get(c.deniv)) || 0), fc: fc && fc > 40 ? Math.round(fc) : null, chaussure: (get(c.materiel) || "").trim().slice(0, 80) || null, source: "strava" });
+  }
+  return { activites: res, ignorees };
+}
+/** Lit activities.csv dans le zip Strava sans tout charger en mémoire (le zip peut être très gros). */
+async function csvDepuisZip(fichier) {
+  const taille = fichier.size, finLen = Math.min(taille, 65557);
+  const fin = new DataView(await fichier.slice(taille - finLen).arrayBuffer());
+  let eocd = -1;
+  for (let i = finLen - 22; i >= 0; i--) if (fin.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error("Fichier zip illisible.");
+  let nb = fin.getUint16(eocd + 10, true), cdTaille = fin.getUint32(eocd + 12, true), cdPos = fin.getUint32(eocd + 16, true);
+  if (cdPos === 0xffffffff || nb === 0xffff) { // zip64 (très gros export)
+    const loc = eocd - 20;
+    if (loc < 0 || fin.getUint32(loc, true) !== 0x07064b50) throw new Error("Zip trop gros : décompresse-le et choisis activities.csv.");
+    const pos64 = Number(fin.getBigUint64(loc + 8, true));
+    const z = new DataView(await fichier.slice(pos64, pos64 + 56).arrayBuffer());
+    nb = Number(z.getBigUint64(32, true)); cdTaille = Number(z.getBigUint64(40, true)); cdPos = Number(z.getBigUint64(48, true));
+  }
+  const cd = new DataView(await fichier.slice(cdPos, cdPos + cdTaille).arrayBuffer()), dec = new TextDecoder();
+  let p = 0, trouve = null;
+  for (let k = 0; k < nb && p < cd.byteLength; k++) {
+    if (cd.getUint32(p, true) !== 0x02014b50) break;
+    const methode = cd.getUint16(p + 10, true); let comp = cd.getUint32(p + 20, true);
+    const ln = cd.getUint16(p + 28, true), le = cd.getUint16(p + 30, true), lc = cd.getUint16(p + 32, true); let local = cd.getUint32(p + 42, true);
+    const nom = dec.decode(new Uint8Array(cd.buffer, p + 46, ln));
+    if (comp === 0xffffffff || local === 0xffffffff) { // champs zip64 dans l'extra
+      let e = p + 46 + ln; const fe = e + le;
+      while (e < fe) { const id = cd.getUint16(e, true), sz = cd.getUint16(e + 2, true);
+        if (id === 1) { let q = e + 4; if (cd.getUint32(p + 24, true) === 0xffffffff) q += 8; if (comp === 0xffffffff) { comp = Number(cd.getBigUint64(q, true)); q += 8; } if (local === 0xffffffff) local = Number(cd.getBigUint64(q, true)); }
+        e += 4 + sz; }
+    }
+    if (/(^|\/)activities\.csv$/i.test(nom)) { trouve = { methode, comp, local }; if (!nom.includes("/")) break; }
+    p += 46 + ln + le + lc;
+  }
+  if (!trouve) throw new Error("Pas de fichier activities.csv dans ce zip.");
+  const lh = new DataView(await fichier.slice(trouve.local, trouve.local + 30).arrayBuffer());
+  const debut = trouve.local + 30 + lh.getUint16(26, true) + lh.getUint16(28, true);
+  const brut = fichier.slice(debut, debut + trouve.comp);
+  if (trouve.methode === 0) return await brut.text();
+  if (trouve.methode !== 8) throw new Error("Compression du zip non prise en charge : décompresse-le et choisis activities.csv.");
+  if (typeof DecompressionStream === "undefined") throw new Error("Ton navigateur ne sait pas ouvrir les zip : décompresse-le et choisis activities.csv.");
+  return await new Response(brut.stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
+}
+
+// ------------------------------------------------------------ import d'un programme collé
+function typeDe(t) {
+  t = simple(t);
+  if (/(^course\b|\bcourse$|compet|race|dossard)/.test(t)) return "course";
+  if (/(longue|\bsl\b)/.test(t)) return "longue";
+  if (/(fraction|vma|interval|\d+ ?x ?\d+|\bfrac|pyramide|cotes)/.test(t)) return "fractionne";
+  if (/(tempo|seuil|allure spe|allure marathon|allure semi|\bas ?\d|\bam\b|\basm\b)/.test(t)) return "tempo";
+  if (/(recup|decrass|tres lent)/.test(t)) return "recup";
+  if (/(footing|\bef\b|endurance|facile|jogging)/.test(t)) return "footing";
+  return null;
+}
+function lireProgramme(texte, annee) {
+  const seances = [], erreurs = [];
+  texte.split(/\r?\n/).forEach((brut, n) => {
+    const l = brut.trim(); if (!l || l.startsWith("#")) return;
+    const c = l.split(/[;|\t]/).map(x => x.trim()), d = lireDate(c[0], annee);
+    if (!d) { erreurs.push(`Ligne ${n + 1} : date illisible « ${c[0]} »`); return; }
+    const f = (c[1] || "").toLowerCase().replace(",", "."); let duree = null, dist = null, m;
+    if ((m = f.match(/^(\d+(?:\.\d+)?)\s*km$/))) dist = +m[1];
+    else if ((m = f.match(/^(\d+)\s*h\s*(\d+)?/))) duree = +m[1] * 60 + (+m[2] || 0);
+    else if ((m = f.match(/^(\d+):(\d{2})$/))) duree = +m[1] * 60 + +m[2];
+    else if ((m = f.match(/^(\d+)\s*(min|mn|')?$/))) duree = +m[1];
+    const titre = c[2] || "Séance", details = c.slice(3).join(" ; ");
+    const type = typeDe(titre) || typeDe(details) || "footing";
+    seances.push({ id: nouvelId(), date: d, type, titre: titre.slice(0, 80), details: details.slice(0, 400), duree: duree || (dist ? Math.round(dist * 6.5) : 45), km: dist, fixe: type === "course" });
+  });
+  return { seances, erreurs };
+}
+
+// ------------------------------------------------------------ graphiques (SVG)
+const L = 340, HT = 180, MG = 40, MD = 8, MH = 10, MB = 22;
+function graduations(mini, maxi, n = 4) {
+  if (maxi === mini) maxi = mini + 1;
+  const brut = (maxi - mini) / n, mag = 10 ** Math.floor(Math.log10(brut));
+  const pas = [1, 2, 2.5, 5, 10].map(x => x * mag).find(x => x >= brut) || brut, res = [];
+  for (let v = Math.floor(mini / pas) * pas; v <= Math.ceil(maxi / pas) * pas + pas / 2; v += pas) res.push(+v.toFixed(6));
+  return res;
+}
+const lecture = t => `<div class="lecture">${t || "Touche le graphique pour voir le détail"}</div>`;
+function barres(nom, donnees, fmt, unite, sel, moy = false) {
+  if (!donnees.length) return `<p class="muted">Pas de données.</p>`;
+  const g = graduations(0, Math.max(0, ...donnees.map(d => d[2])) || 1), haut = g[g.length - 1];
+  const pl = L - MG - MD, ph = HT - MH - MB, cs = pl / donnees.length, lb = Math.max(2, Math.min(26, cs - 2)), y = v => MH + ph - v / haut * ph;
+  const tous = Math.max(1, Math.ceil(donnees.length / 7));
+  let s = `<svg viewBox="0 0 ${L} ${HT}" class="graph"><defs><linearGradient id="gb-${nom}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cc0ff"/><stop offset="1" stop-color="#2f6fe0"/></linearGradient></defs>`;
+  for (const v of g) s += `<line x1="${MG}" x2="${L - MD}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0 ? "rgba(255,255,255,.18)" : "rgba(255,255,255,.07)"}"/><text x="${MG - 6}" y="${y(v) + 4}" text-anchor="end">${esc(fmt(v))}</text>`;
+  donnees.forEach(([court, , v], i) => {
+    const x = MG + i * cs + (cs - lb) / 2, h = v / haut * ph;
+    if (h > 0) { const r = Math.min(4, lb / 2, h), yt = y(v);
+      s += `<path d="M${x},${yt + h} V${yt + r} Q${x},${yt} ${x + r},${yt} H${x + lb - r} Q${x + lb},${yt} ${x + lb},${yt + r} V${yt + h} Z" fill="url(#gb-${nom})" class="b" style="animation-delay:${(i * 0.03).toFixed(2)}s" opacity="${sel != null && sel !== i ? .35 : 1}"/>`; }
+    if (i % tous === 0) s += `<text x="${MG + i * cs + cs / 2}" y="${HT - 6}" text-anchor="middle">${esc(court)}</text>`;
+    s += `<rect x="${MG + i * cs}" y="${MH}" width="${cs}" height="${ph}" fill="transparent" data-action="sel" data-g="${nom}" data-i="${i}"/>`;
+  });
+  // ligne de moyenne en pointillés
+  const m = donnees.reduce((t, d) => t + d[2], 0) / donnees.length;
+  if (moy && donnees.length > 2 && m > 0) s += `<line x1="${MG}" x2="${L - MD}" y1="${y(m)}" y2="${y(m)}" stroke="rgba(255,255,255,.55)" stroke-dasharray="4 4" class="pt"/><text x="${L - MD}" y="${y(m) - 5}" text-anchor="end" class="moy">moy. ${esc(fmt(m))}</text>`;
+  s += "</svg>";
+  const t = sel != null && donnees[sel] ? `${esc(donnees[sel][1])} : <b>${esc(fmt(donnees[sel][2]))} ${esc(unite)}</b>` : null;
+  return lecture(t) + s;
+}
+function courbes(nom, etiq, series, fmt, sel, inverse = false) {
+  const toutes = series.flatMap(s => s[2]).filter(v => v != null);
+  if (!toutes.length) return `<p class="muted">Pas assez de données sur cette période.</p>`;
+  let mini = Math.min(...toutes), maxi = Math.max(...toutes);
+  const marge = (maxi - mini) * .1 || Math.abs(maxi) * .05 || 1; mini -= marge; maxi += marge;
+  const g = graduations(mini, maxi).filter(v => v >= mini - marge && v <= maxi + marge), lo = Math.min(mini, g[0]), hi = Math.max(maxi, g[g.length - 1]);
+  const n = etiq.length, pl = L - MG - MD, ph = HT - MH - MB;
+  const x = i => MG + (n <= 1 ? pl / 2 : i / (n - 1) * pl), y = v => { const t = (v - lo) / (hi - lo); return MH + (inverse ? t : 1 - t) * ph; };
+  const tous = Math.max(1, Math.ceil(n / 7));
+  let s = `<svg viewBox="0 0 ${L} ${HT}" class="graph">`;
+  for (const v of g) s += `<line x1="${MG}" x2="${L - MD}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(255,255,255,.07)"/><text x="${MG - 6}" y="${y(v) + 4}" text-anchor="end">${esc(fmt(v))}</text>`;
+  etiq.forEach(([c], i) => { if (i % tous === 0) s += `<text x="${x(i)}" y="${HT - 6}" text-anchor="middle">${esc(c)}</text>`; });
+  if (sel != null && sel < n) s += `<line x1="${x(sel)}" x2="${x(sel)}" y1="${MH}" y2="${MH + ph}" stroke="rgba(255,255,255,.3)" stroke-dasharray="3 3"/>`;
+  for (const [nm, coul, vals] of series) {
+    let d = "", plume = false;
+    vals.forEach((v, i) => { if (v == null) { plume = false; return; } d += `${plume ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)} `; plume = true; });
+    s += `<path d="${d}" pathLength="1" class="trace" stroke="${coul}" stroke-width="2.5" fill="none" stroke-linejoin="round" stroke-linecap="round" style="filter:drop-shadow(0 0 6px ${coul}88)"/>`;
+    if (n <= 20) vals.forEach((v, i) => { if (v != null) s += `<circle cx="${x(i)}" cy="${y(v)}" r="3" class="pt" fill="${coul}" stroke="#1a1a21" stroke-width="1.5"/>`; });
+    if (sel != null && vals[sel] != null) s += `<circle cx="${x(sel)}" cy="${y(vals[sel])}" r="6" fill="${coul}" stroke="#fff" stroke-width="2.5"/>`;
+  }
+  const demi = n <= 1 ? pl / 2 : pl / (n - 1) / 2;
+  for (let i = 0; i < n; i++) s += `<rect x="${x(i) - demi}" y="${MH}" width="${demi * 2}" height="${ph}" fill="transparent" data-action="sel" data-g="${nom}" data-i="${i}"/>`;
+  s += "</svg>";
+  let t = null;
+  if (sel != null && sel < n) t = `${esc(etiq[sel][1])} : ` + series.map(([nm, , v]) => (series.length > 1 ? esc(nm) + " " : "") + `<b>${v[sel] != null ? esc(fmt(v[sel])) : "–"}</b>`).join(" · ");
+  const leg = series.length > 1 ? `<div class="legende">${series.map(([nm, c]) => `<span><i style="background:${c}"></i>${esc(nm)}</span>`).join("")}</div>` : "";
+  return lecture(t) + leg + s;
+}
+function barresH(lignes, fmt) {
+  const m = Math.max(1, ...lignes.map(l => l[2]));
+  return `<div class="hbars">${lignes.map(([n, s, v]) => `<div class="hbar"><span class="hl">${esc(n)} <small>${esc(s)}</small></span><span class="hb"><i style="width:${(v / m * 100).toFixed(1)}%"></i></span><span class="hv">${esc(fmt(v))}</span></div>`).join("")}</div>`;
+}
+
+// ============================================================ interface
+const D = {};
+const U = { onglet: "auj", vue: null, form: {}, an: "resume", periode: "30j", perso: null, sel: {}, semaine: 0, message: null, erreur: null, occupe: false, apercu: null };
+function charger() {
+  Object.assign(D, { acts: lire("acts", []), seances: lire("seances", []), chaussures: lire("chaussures", []), reglages: { ...REGLAGES_DEFAUT, ...lire("reglages", {}) },
+    choix: lire("choix", {}), places: lire("places", {}), prev: lire("prev", null), lieu: lire("lieu", null), importe: lire("importe", null) });
+}
+function garder(cle, v) { D[cle] = v; ecrire(cle, v); }
+function signaler(m) { m = String(m); if (!U.erreur) U.erreur = m; else if (!U.erreur.includes(m)) U.erreur += " / " + m; }
+function planActuel() {
+  const { auj, mn } = maintenant();
+  const p = construirePlan(D.seances, D.acts, D.prev, D.reglages, D.choix, D.places, auj, mn);
+  const n = datesRetenues(p, D.places, auj);
+  if (JSON.stringify(n) !== JSON.stringify(D.places)) garder("places", n);
+  return p;
+}
+
+// petits morceaux d'HTML
+const data = o => Object.entries(o).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ");
+const bouton = (t, action, style = "", o = {}) => `<button class="btn ${style}" data-action="${action}" ${data(o)}>${t}</button>`;
+const carte = (c, titre, cls = "") => `<section class="carte ${cls}">${titre ? `<h2>${titre}</h2>` : ""}${c}</section>`;
+const segmente = (opts, val, action, o = {}, cls = "") => `<div class="seg ${cls}">${opts.map(([k, l]) => `<button class="${k === val ? "on" : ""}" data-action="${action}" data-v="${esc(k)}" ${data(o)}>${l}</button>`).join("")}</div>`;
+const puces = (opts, val, action) => `<div class="puces">${opts.map(([k, l]) => `<button class="puce ${k === val ? "on" : ""}" data-action="${action}" data-v="${esc(k)}">${l}</button>`).join("")}</div>`;
+const ICONES = { good: "✓", warning: "!", serious: "!!", critical: "✕", low: "↓", prevue: "•" };
+const badge = (niv, t) => `<div class="badge"><span class="pastille ${niv}">${ICONES[niv]}</span><b>${t}</b></div>`;
+const etoiles = n => `<span class="etoiles">${"★".repeat(n)}<span>${"★".repeat(5 - n)}</span></span>`;
+const muted = t => `<p class="muted">${t}</p>`;
+/** Jauge circulaire animée (note sur 100) */
+const anneau = note => `<div class="anneau"><svg viewBox="0 0 100 100"><circle class="fond" cx="50" cy="50" r="42" fill="none" stroke-width="10"/>`
+  + `<circle class="arc" cx="50" cy="50" r="42" fill="none" stroke-width="10" pathLength="1" stroke-dasharray="1" stroke-dashoffset="${(1 - note / 100).toFixed(3)}"/></svg>`
+  + `<div class="val"><b>${note || "–"}</b><small>/ 100</small></div></div>`;
+function stat(l, v, delta, bon) {
+  const d = delta ? `<div class="delta ${bon == null ? "" : bon ? "up" : "down"}">${bon == null ? "" : bon ? "▲ " : "▼ "}${esc(delta)}</div>` : "";
+  return `<div class="stat"><div class="sl">${l}</div><div class="sv">${v}</div>${d}</div>`;
+}
+function champ(lib, nom, { type = "text", ph = "", multi = false, extra = "", options = null } = {}) {
+  const v = esc(U.form[nom] ?? "");
+  let inp;
+  if (options) inp = `<select data-f="${nom}">${options.map(([k, l]) => `<option value="${esc(k)}" ${String(U.form[nom] ?? "") === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+  else if (multi) inp = `<textarea data-f="${nom}" placeholder="${esc(ph)}" ${extra}>${v}</textarea>`;
+  else inp = `<input type="${type}" data-f="${nom}" value="${v}" placeholder="${esc(ph)}" ${extra}>`;
+  return `<label class="champ"><span>${lib}</span>${inp}</label>`;
+}
+const STATUTS = { fait: ["Faite", "good", "✓"], prevu: ["Prévue", "prevue", "•"], manque: ["Manquée", "critical", "✕"], "sans-place": ["Pas de place", "serious", "!"] };
+function carteSeance(p, compact = false) {
+  const s = p.seance, t = TYPES[s.type], [lib, niv, ic] = STATUTS[p.statut], c = p.creneau, a = p.sortie;
+  let h = `<div class="seance ${p.statut}" style="--t:${t.couleur}" data-action="ouvrir-seance" data-id="${esc(s.id)}">`
+    + `<div class="sh"><div><div class="si">${t.emoji} ${t.nom.toUpperCase()} · ${s.duree} MIN${s.km ? ` · ${nombre(s.km, 1)} KM` : ""}${s.fixe ? " · 🔒" : ""}</div><div class="st">${esc(s.titre)}</div></div>`
+    + `<div class="badge petit"><span class="pastille ${niv}">${ic}</span>${lib}</div></div>`;
+  if (!compact && s.details) h += `<div class="sd">${esc(s.details)}</div>`;
+  if (p.statut === "prevu" && c) { h += `<div><b>${p.moment === "matin" ? "🌅" : "🌇"} ${libelleCreneau(c)}</b> ${etoiles(c.etoiles)}</div>`; if (!compact) h += `<div class="muted petit">${esc(c.resume)}</div>`; }
+  if (p.raison) h += `<div class="raison">↪ ${esc(p.raison)}</div>`;
+  if (a) h += `<div class="fait-txt">✓ ${km(a.dist)} km en ${duree(a.temps)} · ${allure(a.temps / (a.dist / 1000))}/km${a.fc ? ` · ${a.fc} bpm` : ""}</div>`;
+  return h + "</div>";
+}
+
+// ---------- écran Aujourd'hui
+const fact = f => `<div class="fact ${f.etat}"><span class="fi">${f.ic}</span><div class="ft"><div><b>${esc(f.nom)}</b> <span>${esc(f.val)}</span></div><small>${esc(f.info)}</small></div><span class="fp">${f.pts ? "−" + f.pts : "✓"}</span></div>`;
+/** Allure conseillée pour un type de séance, d'après le niveau estimé */
+function allureSeance(type, nv) {
+  if (!nv) return null;
+  const v = nv.vdot, a = alluresEntrainement(v);
+  return { footing: a[0], longue: a[0], recup: ["🌿", "Récupération", "", alluresVo2(v, .6), alluresVo2(v, .55)], tempo: a[2], fractionne: a[3] }[type] || null;
+}
+function ecranAujourdhui(plan) {
+  const { auj, mn } = maintenant(), r = D.reglages, prev = D.prev, j = prev?.jours[auj];
+  const heure = new Date().getHours(), salut = heure < 12 ? "Bonjour" : heure < 18 ? "Bon après-midi" : "Bonsoir";
+  let h = `<div><div class="surtitre">${jourLong(auj)}</div><h1>${salut} <span class="degrade">${heure < 18 ? "☀︎" : "☾"}</span></h1>${j ? muted(`${emoji(j.code)} ${Math.round(j.tmin)}° / ${Math.round(j.tmax)}°${j.pluie >= 1 ? ` · ${nombre(j.pluie, 0)} mm de pluie` : ""}${D.lieu ? " · " + esc(D.lieu) : ""}`) : ""}</div>`;
+  if (j) h += `<div class="soleil-ligne">${j.aube != null ? `<div><small>Clair dès</small><b>${heureMin(j.aube)}</b></div>` : ""}<div><small>Lever</small><b>${heureMin(j.lever)}</b></div><div><small>Coucher</small><b>${heureMin(j.coucher)}</b></div>${j.nuit != null ? `<div><small>Noir à</small><b>${heureMin(j.nuit + 5)}</b></div>` : ""}</div>`;
+  const duJour = plan.filter(p => p.date === auj);
+  const prevue = duJour.find(p => p.statut === "prevu"), moment = momentDuJour(auj, D.choix, r, auj, mn), dur = prevue?.seance.duree || 60;
+
+  // carte vedette : le meilleur moment, chaque facteur expliqué
+  let c = segmente([["matin", "🌅 Matin"], ["soir", "🌇 Soir"]], moment, "moment", { jour: auj });
+  if (!prev) c += `<div class="squelette"></div>`;
+  else {
+    const cr = { matin: meilleurCreneau(prev, auj, "matin", dur, r, mn + 10), soir: meilleurCreneau(prev, auj, "soir", dur, r, mn + 10) };
+    const x = cr[moment], autre = moment === "matin" ? "soir" : "matin", quand = moment === "matin" ? "Ce matin" : "Ce soir";
+    c += `<div class="vedette-haut">${anneau(x ? x.note : 0)}<div>`
+      + (x ? `<div class="surtitre">${quand} · ${motNote(x.note)}</div><div class="cr-h">${libelleCreneau(x)}</div><div>${etoiles(x.etoiles)} <span class="muted petit">${prevue ? `pour ta séance de ${dur} min` : `pour ${dur} min`}</span></div>`
+           : `<div class="surtitre">${quand}</div><div class="cr-h">${moment === "matin" ? "C'est passé" : "Plus de créneau"}</div>${cr[autre] ? "" : muted("Regarde demain dans l'onglet Semaine.")}`)
+      + `</div></div>`;
+    if (x) {
+      const fs = [...x.facteurs].sort((a, b) => b.pts - a.pts || RANG[b.etat] - RANG[a.etat]);
+      c += `<div class="surtitre">Pourquoi cette note</div><div class="facteurs">${fs.map(fact).join("")}</div>`
+        + `<p class="muted petit">La note part de 100 : chaque facteur défavorable retire des points. On garde l'heure la moins bonne du créneau.</p>`;
+      const autres = autresHeures(prev, auj, x, r, mn + 10);
+      if (autres.length) c += `<div class="surtitre">Le reste ${moment === "matin" ? "de la matinée" : "de la soirée"}</div><div class="autres">${autres.map(g => `<div class="autre"><span class="ah">${g.debut}h–${g.fin}h</span><span class="ar">${g.f ? `${g.f.ic} ${esc(g.f.nom)} : ${esc(g.f.val)}` : "✓ presque aussi bien"}</span><span class="np ${niveauNote(g.note)}">${g.note}</span></div>`).join("")}</div>`;
+      c += `<div class="surtitre">Tenue conseillée · ressenti ${Math.round(x.ressenti)}°</div><div class="tenue">${tenue(x, dur).map(t => `<span>${esc(t)}</span>`).join("")}</div>`;
+    }
+    const y = cr[autre];
+    if (y) c += `<div class="creneau"><div class="cr-t">SINON ${autre === "matin" ? "LE MATIN" : "LE SOIR"}</div><div><b>${libelleCreneau(y)}</b> · ${y.note}/100 ${etoiles(y.etoiles)}</div>${y.alertes.length ? `<div class="muted petit">${esc(y.alertes.join(" · "))}</div>` : ""}</div>`;
+    const hs = notesDuJour(prev, auj, r).filter(z => z.heure >= 5 && z.heure <= 22 && z.heure * 60 + 59 >= mn);
+    if (hs.length) {
+      c += `<div class="surtitre">Heure par heure</div><div class="heures">${hs.map((z, k) => {
+        const dans = x && z.heure * 60 < x.fin && z.heure * 60 + 60 > x.debut;
+        return `<div class="heure ${niveauNote(z.note)}${dans ? " dans" : ""}"><small>${z.heure}h</small><span>${z.lumiere === "nuit" ? "🌙" : emoji(z.w.code)}</span>`
+          + `<div class="jauge"><i style="height:${Math.max(6, z.note)}%;animation-delay:${(k * 0.04).toFixed(2)}s"></i></div><b>${z.note}</b>`
+          + `<small>${Math.round(z.w.ressenti)}°</small><small class="hp">${z.w.prob >= 20 ? Math.round(z.w.prob) + " %" : "sec"}</small><small class="hv">${Math.round(z.w.vent)} km/h</small><i class="lum ${z.lumiere}"></i></div>`;
+      }).join("")}</div>`
+        + `<div class="legende-lum">${Object.entries({ nuit: "Nuit", crepuscule: "Pénombre", bas: "Soleil bas", jour: "Plein jour" }).map(([k, l]) => `<span><i class="lum ${k}"></i>${l}</span>`).join("")}</div>`
+        + `<p class="muted petit">Chaque colonne : note, température ressentie, risque de pluie, vent. La barre de couleur en bas indique la lumière.</p>`;
+    }
+  }
+  h += carte(c, "Meilleur moment pour courir", "vedette");
+
+  // séance du jour, avec allure conseillée et chaussures
+  let sj = duJour.length ? duJour.map(p => carteSeance(p)).join("")
+    : D.seances.length ? muted("Pas de séance prévue aujourd'hui : jour de repos 😌")
+    : muted("Aucun programme enregistré.") + bouton("Ajouter mon programme", "onglet", "ghost", { v: "semaine" });
+  if (prevue) {
+    const al = allureSeance(prevue.seance.type, niveau(D.acts, auj));
+    if (al) sj += `<div class="conseil"><span>⏱️</span><div>Allure conseillée <b>${allure(al[3])} – ${allure(al[4])} /km</b><small>${al[1]}, d'après ton niveau actuel (onglet Analyses › Niveau)</small></div></div>`;
+    const cp = chaussurePour(prevue.seance.type, D.chaussures.map(ch => etatChaussure(ch, D.acts, auj)));
+    if (cp) sj += `<div class="conseil"><span>👟</span><div>Mets tes <b>${esc(cp.e.ch.nom)}</b><small>${cp.raison} · ${Math.round(cp.e.km)} km au compteur</small></div></div>`;
+  }
+  h += carte(sj, "Séance du jour");
+  const demain = plan.filter(p => p.date === ajoute(auj, 1) && p.statut === "prevu");
+  if (demain.length) h += carte(demain.map(p => carteSeance(p, true)).join(""), "Demain");
+  const ch = etatCharge(D.acts, r, auj), alertes = D.chaussures.filter(x => !x.retiree).map(x => etatChaussure(x, D.acts, auj)).filter(e => e.niveau !== "good");
+  if (ch || alertes.length) h += carte((ch ? badge(ch.niveau, ch.titre) + muted(ch.conseil) : "") + alertes.map(e => badge(e.niveau, `👟 ${esc(e.ch.nom)} : ${Math.round(e.km)} / ${e.ch.km_max} km`) + muted(e.message)).join(""), "À surveiller");
+  const der = [...D.acts].reverse().find(estCourse);
+  h += der ? carte(`<p><b>${esc(der.nom)}</b></p>` + muted(`${jourLong(dateDe(der))} · ${km(der.dist)} km · ${duree(der.temps)} · ${allure(der.temps / (der.dist / 1000))}/km${der.fc ? ` · ${der.fc} bpm` : ""}`) + bouton("+ Ajouter une sortie", "ouvrir-sortie", "ghost petit"), "Dernière sortie")
+    : carte(muted("Importe ton fichier Strava ou ajoute une sortie à la main pour voir tes analyses.") + bouton("Importer mes sorties", "onglet", "bleu", { v: "reglages" }) + bouton("+ Ajouter une sortie à la main", "ouvrir-sortie", "ghost"), "Mes sorties");
+  return h;
+}
+
+// ---------- écran Semaine
+function ecranSemaine(plan) {
+  const { auj, mn } = maintenant(), debut = ajoute(debutSem(auj), U.semaine * 7), jours = [...Array(7)].map((_, i) => ajoute(debut, i));
+  const items = plan.filter(p => p.date >= debut && p.date <= jours[6]), min = items.reduce((t, p) => t + p.seance.duree, 0);
+  const sorties = D.acts.filter(a => estCourse(a) && dateDe(a) >= debut && dateDe(a) <= jours[6]);
+  const titre = { 0: "Cette semaine", 1: "Semaine prochaine", "-1": "Semaine dernière" }[U.semaine] || `Semaine du ${dateCourte(debut)}`;
+  let h = `<div class="nav-sem">${bouton("‹", "sem", "ghost petit", { d: -1 })}<div><b>${titre}</b><div class="muted petit">${dateCourte(debut)} – ${dateCourte(jours[6])}</div></div>${bouton("›", "sem", "ghost petit", { d: 1 })}</div>`;
+  h += carte(`<div class="trois"><div><b>${items.length}</b><span>séances</span></div><div><b>${Math.floor(min / 60)}h${pad(min % 60)}</b><span>prévues</span></div><div><b>${km(sorties.reduce((t, a) => t + a.dist, 0))} km</b><span>courus</span></div></div>`);
+  const bouges = items.filter(p => p.deplacee && p.statut === "prevu").length;
+  if (bouges) h += muted(`↪ ${bouges} séance(s) déplacée(s) automatiquement selon la météo et ton planning.`);
+  for (const d of jours) {
+    const its = items.filter(p => p.date === d), w = D.prev?.jours[d];
+    const met = w ? `${emoji(w.code)} ${Math.round(w.tmin)}°/${Math.round(w.tmax)}°${w.pluie >= 1 ? ` · ${w.pluie.toFixed(0)} mm` : ""}` : "";
+    const choix = d >= auj && d <= ajoute(auj, HORIZON) && its.some(p => p.statut === "prevu") ? segmente([["matin", "🌅"], ["soir", "🌇"]], momentDuJour(d, D.choix, D.reglages, auj, mn), "moment", { jour: d }, "mini") : "";
+    const hors = sorties.filter(a => dateDe(a) === d && !its.some(p => p.sortie?.id === a.id));
+    let corps = its.map(p => carteSeance(p)).join("") + hors.map(a => `<div class="fait-txt">+ Sortie hors programme : ${esc(a.nom)} · ${km(a.dist)} km</div>`).join("");
+    if (!corps) corps = `<div class="repos">Repos</div>`;
+    h += `<div class="jour"><div class="jh"><b class="${d === auj ? "auj" : d < auj ? "passe" : ""}">${d === auj ? "Aujourd'hui" : jourCourt(d)}${D.reglages.jours_impossibles.includes(jsem(d)) ? " · indisponible" : ""}</b><span class="muted petit">${met}</span>${choix}</div>${corps}</div>`;
+  }
+  h += bouton("+ Ajouter une séance", "ouvrir-seance", "", { date: U.semaine === 0 ? auj : debut }) + bouton("Importer tout un programme", "vue", "ghost", { v: "import" });
+  h += muted("Les séances non verrouillées peuvent bouger de 2 jours maximum dans leur semaine pour éviter la pluie, le froid, le vent ou la nuit. Deux séances dures ne tombent jamais deux jours de suite. Une séance clé non faite est replacée plus tard dans la semaine.");
+  return h;
+}
+
+// ---------- écran Analyses
+const SOUS_AN = [["resume", "Résumé"], ["niveau", "Niveau"], ["charge", "Charge"], ["habitudes", "Habitudes"]];
+const chrono = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h}h${pad(m)}'${pad(x)}` : `${m}'${pad(x)}`; };
+const kpi = (l, v, sous = "", cls = "") => `<div class="stat ${cls}"><div class="sl">${l}</div><div class="sv">${v}</div>${sous ? `<div class="delta">${sous}</div>` : ""}</div>`;
+const pct = (a, b) => (b ? Math.round(a / b * 100) : 0);
+/** Calendrier : un carré par jour, plus il est clair, plus il y a de km */
+function calendrier(s, de, a, sel) {
+  let debut = debutSem(de); if (ecart(debut, a) > 7 * 53) debut = debutSem(ajoute(a, -7 * 52));
+  const kmJ = {}; for (const x of s) kmJ[dateDe(x)] = (kmJ[dateDe(x)] || 0) + x.dist / 1000;
+  const nbSem = Math.floor(ecart(debut, a) / 7) + 1, g0 = 18, cel = Math.min(28, (L - g0) / nbSem), t = cel - 2, haut = 14 + 7 * cel;
+  const teinte = k => (!k ? "rgba(255,255,255,.06)" : k < 5 ? "#0f4a96" : k < 10 ? "#1b64be" : k < 15 ? "#338ced" : k < 21 ? "#6aabf1" : "#b6d5f8");
+  let svg = `<svg viewBox="0 0 ${L} ${haut}" class="graph cal">`, moisPrec = -1;
+  ["L", "", "M", "", "V", "", "D"].forEach((l, i) => { if (l) svg += `<text x="0" y="${14 + i * cel + t * .8}">${l}</text>`; });
+  for (let w = 0; w < nbSem; w++) for (let k = 0; k < 7; k++) {
+    const d = ajoute(debut, w * 7 + k); if (d > a) break;
+    const m = versDate(d).getMonth();
+    if (k === 0 && m !== moisPrec) { svg += `<text x="${g0 + w * cel}" y="9">${MOIS_C[m]}</text>`; moisPrec = m; }
+    if (d < de) continue;
+    const i = ecart(debut, d);
+    svg += `<rect x="${g0 + w * cel}" y="${14 + k * cel}" width="${t}" height="${t}" rx="${Math.min(3, t / 3)}" fill="${teinte(kmJ[d])}"${sel === i ? ' stroke="#fff" stroke-width="1.5"' : ""} data-action="sel" data-g="cal" data-i="${i}"/>`;
+  }
+  svg += "</svg>";
+  const ds = sel != null ? ajoute(debut, sel) : null;
+  const leg = `<div class="legende cal-leg"><span>0 km</span>${[0, 3, 7, 12, 18, 25].map(k => `<i style="background:${teinte(k)}"></i>`).join("")}<span>21 km et +</span></div>`;
+  return lecture(ds ? `${jourLong(ds)} : <b>${kmJ[ds] ? km(kmJ[ds] * 1000) + " km" : "repos"}</b>` : null) + svg + leg;
+}
+/** Barre empilée (répartition) avec légende chiffrée */
+function pile(parts) {
+  const tot = parts.reduce((a, p) => a + p[1], 0) || 1;
+  return `<div class="pile">${parts.filter(p => p[1] > 0).map(([, v, c]) => `<i style="flex:${v};background:${c}"></i>`).join("")}</div>`
+    + `<div class="legende">${parts.map(([n, v, c]) => `<span><i style="background:${c}"></i>${esc(n)} <b>${pct(v, tot)} %</b></span>`).join("")}</div>`;
+}
+function ecranAnalyses() {
+  const { auj } = maintenant(), r = D.reglages;
+  if (!D.acts.some(estCourse)) return `<div class="vide"><div class="gros">📈</div><h2>Pas encore de sorties</h2>${muted("Importe ton fichier Strava (Réglages) ou ajoute une sortie à la main.")}${bouton("Importer mes sorties", "onglet", "bleu", { v: "reglages" })}${bouton("+ Ajouter une sortie à la main", "ouvrir-sortie", "ghost")}</div>`;
+  const [de, a] = periode(U.periode, auj, D.acts.filter(estCourse), U.perso), s = sortiesEntre(D.acts, de, a);
+  const n = ecart(de, a) + 1, pde = ajoute(de, -n), pa = ajoute(de, -1), t = totaux(s, de, a), p = totaux(sortiesEntre(D.acts, pde, pa), pde, pa);
+  const [unite, grp] = regroupe(s, de, a, r), par = { jour: "par jour", semaine: "par semaine", mois: "par mois" }[unite];
+  let h = segmente(SOUS_AN, U.an, "an", {}, "sous-onglets") + puces(PERIODES, U.periode, "periode");
+  if (U.periode === "perso") h += `<div class="ligne">${champ("Du", "du", { type: "date" })}${champ("Au", "au", { type: "date" })}${bouton("OK", "perso", "petit")}</div>`;
+  h += muted(`Du ${jourCourt(de)} au ${jourCourt(a)}${U.an === "resume" ? ` · comparé aux ${n} jours d'avant` : ""}`);
+  const ctx = { de, a, s, n, t, p, grp, par, r, auj, et: grp.map(g => [g.court, g.long]) };
+  return h + ({ resume: anResume, niveau: anNiveau, charge: anCharge, habitudes: anHabitudes }[U.an] || anResume)(ctx);
+}
+function anResume({ s, t, p, grp, par, et }) {
+  const sel = U.sel, ec = p.allure && t.allure ? Math.round(t.allure - p.allure) : null;
+  const dp = ec == null ? null : ec === 0 ? "identique" : `${Math.abs(ec)} s/km ${ec < 0 ? "plus rapide" : "plus lent"}`;
+  let h = `<div class="stats">${[
+    stat("Distance", `${km(t.dist, 0)} km`, variation(t.dist, p.dist), p.dist ? t.dist >= p.dist : null),
+    stat("Sorties", t.nb, p.nb ? `${t.nb - p.nb >= 0 ? "+" : ""}${t.nb - p.nb}` : null, null),
+    stat("Temps de course", duree(t.temps), variation(t.temps, p.temps), null),
+    stat("Allure moyenne", `${allure(t.allure)}/km`, dp, ec ? ec < 0 : null),
+    stat("Km par semaine", nombre(t.parSem, t.parSem < 10 ? 1 : 0), variation(t.parSem, p.parSem), null),
+    stat("Plus longue", `${km(t.longue)} km`, !p.longue ? null : Math.abs(t.longue - p.longue) < 50 ? "identique" : `${t.longue > p.longue ? "+" : "−"}${km(Math.abs(t.longue - p.longue))} km`,
+      p.longue && Math.abs(t.longue - p.longue) >= 50 ? t.longue > p.longue : null),
+    stat("Dénivelé +", `${Math.round(t.deniv)} m`), stat("FC moyenne", t.fc ? `${Math.round(t.fc)} bpm` : "–")].join("")}</div>`;
+  h += carte(barres("vol", grp.map(g => [g.court, g.long, g.dist / 1000]), v => nombre(v, v < 10 && v % 1 ? 1 : 0), "km", sel.vol, true), `Volume ${par}`);
+  h += carte(muted("Plus la courbe monte, plus tu vas vite.") + courbes("all", et, [["Allure", "#338ced", grp.map(g => g.allure)]], allure, sel.all, true), `Allure moyenne ${par}`);
+  const liste = [...s].reverse().slice(0, 20).map(x => `<div class="rec cliquable" data-action="ouvrir-sortie" data-id="${esc(x.id)}"><div><div><b>${esc(x.nom)}</b></div><div class="muted petit">${jourCourt(dateDe(x))} · ${duree(x.temps)}${x.source === "main" ? " · ajoutée à la main" : ""}</div></div><div class="droite"><b>${km(x.dist)} km</b><div class="muted petit">${allure(x.temps / (x.dist / 1000))}/km${x.fc ? ` · ${x.fc} bpm` : ""}</div></div></div>`).join("");
+  h += carte((liste || muted("Aucune sortie sur cette période.")) + (s.length > 20 ? muted(`… et ${s.length - 20} autres`) : "") + bouton("+ Ajouter une sortie", "ouvrir-sortie", "ghost petit"), `Sorties (${s.length})`);
+  return h;
+}
+function anNiveau({ a, s, grp, par, et }) {
+  const sel = U.sel, nv = niveau(D.acts, a), av = niveau(D.acts, ajoute(a, -91));
+  if (!nv) return carte(muted("Il faut au moins une sortie de 3 km ou plus dans les 90 derniers jours pour estimer ton niveau."), "Niveau");
+  const dv = av ? nv.vdot - av.vdot : null, b = nv.sortie;
+  let h = carte(`<div class="kpis">${kpi("VO2max estimé", nombre(nv.vdot, 1), dv == null ? "" : Math.abs(dv) < .1 ? "stable sur 3 mois" : `<span class="${dv >= 0 ? "up" : "down"}">${dv >= 0 ? "▲" : "▼"} ${nombre(Math.abs(dv), 1)}</span> en 3 mois`, "grand")}`
+    + `${kpi("VMA estimée", `${nombre(nv.vma, 1)} <small>km/h</small>`, `soit ${allure(3600 / nv.vma)}/km`, "grand")}</div>`
+    + muted(`Calculé avec les formules de Jack Daniels sur ta meilleure sortie des 90 derniers jours : <b>${esc(b.nom)}</b>, ${jourCourt(dateDe(b))}, ${km(b.dist)} km en ${chrono(b.temps)}.`)
+    + `<p class="muted petit">Une sortie d'entraînement n'est pas courue à fond : ton vrai niveau est sans doute un peu meilleur. Après une course, l'estimation devient très précise.</p>`, "Ton niveau", "vedette");
+  h += carte(`<div class="predictions">${DISTANCES.map(([nom, d]) => {
+    const tp = tempsPrevu(d, nv.vdot), ta = av ? tempsPrevu(d, av.vdot) : null, diff = ta ? Math.round(tp - ta) : 0;
+    return `<div class="pred"><small>${nom}</small><b>${chrono(tp)}</b><span>${allure(tp / (d / 1000))}/km</span>${ta && Math.abs(diff) >= 5 ? `<em class="${diff < 0 ? "up" : "down"}">${diff < 0 ? "−" : "+"}${chrono(Math.abs(diff))} en 3 mois</em>` : ""}</div>`;
+  }).join("")}</div>` + muted("Temps possibles en course si tu es préparée pour la distance (pour le marathon, il faut des sorties longues de 30 km et plus)."), "Prédictions de course");
+  h += carte(alluresEntrainement(nv.vdot).map(([ic, nom, usage, vite, lent]) => `<div class="allure-l"><span class="fi">${ic}</span><div><b>${nom}</b><small>${usage}</small></div><b class="droite">${allure(vite)} – ${allure(lent)}<small>/km</small></b></div>`).join("")
+    + muted("Ces allures se mettent à jour toutes seules quand tu progresses. Les footings doivent rester faciles : tu dois pouvoir parler."), "Tes allures d'entraînement");
+  if (grp.some(g => g.vdot)) h += carte(muted("Ton VO2max estimé sur ta meilleure sortie de chaque période. S'il monte, tu progresses.") + courbes("vd", et, [["VO2max", "#338ced", grp.map(g => g.vdot)]], v => nombre(v, 1), sel.vd), `Évolution du niveau ${par}`);
+  if (s.some(x => x.fc)) h += carte(muted("Mètres parcourus par battement de cœur. Si la courbe monte, tu cours plus vite pour le même effort : c'est le meilleur signe de progrès.") + courbes("eff", et, [["Efficacité", "#338ced", grp.map(g => g.eff)]], v => nombre(v, 2), sel.eff), "Efficacité cardio");
+  const rec = records(s), som = sommets(s);
+  if (som.semaine) rec.push(["Semaine la plus chargée", `${km(som.semaine[1], 0)} km`, { nom: `Semaine du ${dateCourte(som.semaine[0])}`, debut: som.semaine[0] }]);
+  if (som.mois && grp.length > 4) { const [y, m] = som.mois[0].split("-"); rec.push(["Mois le plus chargé", `${km(som.mois[1], 0)} km`, { nom: `${MOIS[+m - 1]} ${y}`, debut: null }]); }
+  if (rec.length) h += carte(rec.map(([l, v, x]) => `<div class="rec"><div><div>${l}</div><div class="muted petit">${esc(x.nom)}${x.debut && x.dist ? " · " + jourCourt(dateDe(x)) : ""}</div></div><b>${v}</b></div>`).join(""), "Records de la période");
+  return h;
+}
+function anCharge({ de, a, s, grp, par, r }) {
+  const sel = U.sel, toute = fatigueForme(D.acts, r, a), l = toute[toute.length - 1], ch = etatCharge(D.acts, r, a);
+  let h = "";
+  if (l) {
+    const frais = l.forme - l.fatigue, mono = monotonie(toute);
+    h += `<div class="stats">${[
+      kpi("Fatigue (7 jours)", Math.round(l.fatigue), "ce que tu as fait cette semaine"),
+      kpi("Forme (6 semaines)", Math.round(l.forme), "ce que ton corps a l'habitude de faire"),
+      kpi("Ratio fatigue / forme", l.forme >= 5 ? nombre(l.fatigue / l.forme, 2) : "–", "idéal entre 0,8 et 1,3"),
+      kpi("Fraîcheur", `${frais >= 0 ? "+" : ""}${Math.round(frais)}`, frais > 5 ? "reposée : bon pour une course" : frais < -10 ? "fatiguée : récupère" : "équilibrée"),
+      kpi("Monotonie", mono ? nombre(mono, 1) : "–", mono == null ? "" : mono > 2 ? "journées trop semblables : varie" : "bonne variété des séances"),
+      kpi("Charge de la période", Math.round(s.reduce((t, x) => t + charge(x, r), 0)), "durée × intensité cardio")].join("")}</div>`;
+  }
+  if (ch) h += carte(badge(ch.niveau, ch.titre) + muted(ch.conseil), "Où tu en es");
+  const hv = hausseVolume(D.acts, a);
+  if (hv.pct != null) {
+    const [nv, tx] = hv.pct > 30 ? ["serious", "Hausse trop forte"] : hv.pct > 10 ? ["warning", "Hausse un peu rapide"] : hv.pct < -30 ? ["low", "Semaine allégée"] : ["good", "Progression maîtrisée"];
+    h += carte(badge(nv, `${tx} : ${hv.pct >= 0 ? "+" : ""}${Math.round(hv.pct)} %`) + muted(`Semaine dernière : <b>${km(hv.der * 1000, 0)} km</b> · moyenne des 3 semaines d'avant : <b>${km(hv.moy * 1000, 0)} km</b>. Pour éviter les blessures, n'augmente pas de plus de 10 % par semaine.`), "Règle des 10 %");
+  }
+  let serie = toute.filter(x => x.date >= de); const pas = Math.max(1, Math.ceil(serie.length / 60));
+  serie = serie.filter((_, i) => i % pas === 0 || i === serie.length - 1);
+  if (serie.length > 1) h += carte(muted("La fatigue suit tes 7 derniers jours, la forme tes 6 dernières semaines. Quand la fatigue dépasse nettement la forme, il faut lever le pied. Avant une course, on laisse la fatigue redescendre sous la forme.")
+    + courbes("chg", serie.map(x => [dateCourte(x.date), jourCourt(x.date)]), [["Forme", "#338ced", serie.map(x => x.forme)], ["Fatigue", "#e76624", serie.map(x => x.fatigue)]], v => String(Math.round(v)), sel.chg), "Fatigue et forme");
+  h += carte(barres("chb", grp.map(g => [g.court, g.long, g.charge]), v => String(Math.round(v)), "points", sel.chb, true) + muted("Durée de chaque sortie multipliée par son intensité (fréquence cardiaque). Sans cardio, l'appli compte une intensité moyenne."), `Charge d'entraînement ${par}`);
+  if (s.some(x => x.fc)) {
+    const z = zonesFc(s, r.fc_max), facile = z[0][2] + z[1][2], moyen = z[2][2], dur = z[3][2] + z[4][2], tot = facile + moyen + dur;
+    const pf = pct(facile, tot), [nv, tx] = pf >= 75 ? ["good", "Bien dosé : la plupart du temps en endurance"] : pf >= 60 ? ["warning", "Un peu trop d'intensité : ralentis tes footings"] : ["serious", "Trop d'intensité : tes footings sont trop rapides"];
+    h += carte(badge(nv, tx) + pile([["Facile (Z1–Z2)", facile, "#9dc8f7"], ["Moyen (Z3)", moyen, "#338ced"], ["Dur (Z4–Z5)", dur, "#1757ac"]])
+      + barresH(z, duree) + muted(`Calculée avec la FC moyenne de chaque sortie et ta FC max de ${r.fc_max}. Pour un semi ou un marathon, environ 80 % du temps devrait être facile.`), "Intensité (zones cardio)");
+  }
+  return h;
+}
+function anHabitudes({ de, a, s, t }) {
+  const sel = U.sel, som = sommets(s);
+  const parJour = [0, 0, 0, 0, 0, 0, 0], tranches = [["Avant 8h", 0], ["8h – 12h", 0], ["12h – 17h", 0], ["17h – 20h", 0], ["Après 20h", 0]];
+  const dists = [["Moins de 5 km", 0, 5], ["5 à 10 km", 0, 10], ["10 à 15 km", 0, 15], ["15 à 21 km", 0, 21.1], ["21 à 30 km", 0, 30], ["30 km et +", 0, 1e9]];
+  for (const x of s) {
+    parJour[jsem(dateDe(x))] += x.dist / 1000;
+    const hh = +x.debut.slice(11, 13); tranches[hh < 8 ? 0 : hh < 12 ? 1 : hh < 17 ? 2 : hh < 20 ? 3 : 4][1]++;
+    dists.find(d => x.dist / 1000 < d[2])[1]++;
+  }
+  const fav = parJour.indexOf(Math.max(...parJour));
+  let h = `<div class="stats">${[
+    kpi("Régularité", `${t.actives}/${t.semaines}`, "semaines avec au moins une sortie"),
+    kpi("Sorties par semaine", nombre(t.nb / Math.max(1, (ecart(de, a) + 1) / 7), 1), "en moyenne"),
+    kpi("Plus longue série", `${som.serie} sem.`, "semaines d'affilée sans trou"),
+    kpi("Jour préféré", s.length ? JOURS[fav] : "–", s.length ? `${km(parJour[fav] * 1000, 0)} km sur la période` : "")].join("")}</div>`;
+  h += carte(calendrier(s, de, a, sel.cal), "Calendrier");
+  h += carte(barresH(JOURS.map((j, i) => [j, "", parJour[i]]), v => `${Math.round(v)} km`), "Km par jour de la semaine");
+  h += carte(barresH(tranches.map(([l, n]) => [l, "", n]), v => `${v} sortie${v > 1 ? "s" : ""}`), "À quelle heure tu cours");
+  h += carte(barresH(dists.map(([l, n]) => [l, "", n]), v => `${v}`) + muted("Pour un marathon, il faut régulièrement des sorties de plus de 25 km ; pour un semi, de plus de 15 km."), "Longueur des sorties");
+  return h;
+}
+
+// ---------- écran Chaussures
+function miniBarres(vals) {
+  const m = Math.max(1, ...vals.map(v => v[1]));
+  return `<div class="spark">${vals.map(([l, v]) => `<div title="${esc(l)} : ${Math.round(v)} km"><b>${v >= 1 ? Math.round(v) : ""}</b><span><i style="height:${Math.max(v > 0 ? 6 : 2, v / m * 100).toFixed(0)}%"></i></span><small>${esc(l)}</small></div>`).join("")}</div>`;
+}
+function carteChaussure(e) {
+  const c = e.ch, age = e.age < 1 ? "moins d'un mois" : `${Math.round(e.age)} mois`;
+  let h = `<div class="ch-h"><div><b>👟 ${esc(c.nom)}</b><div class="tags"><span class="tag">${USAGE_COURT[c.usage || "tout"]}</span>${c.lien ? `<span class="tag">lié à Strava</span>` : ""}</div></div>`
+    + `<div class="droite"><b class="ch-km">${Math.round(e.km)}</b><small> / ${c.km_max} km</small></div></div>`
+    + `<div class="barre ${e.niveau}"><i style="width:${Math.min(100, Math.max(2, e.pct * 100)).toFixed(0)}%"></i><span class="repere" style="left:75%"></span><span class="repere" style="left:90%"></span></div>`
+    + badge(e.niveau, e.message);
+  h += `<div class="mini-stats">${[["Sorties", e.nb], ["Km / semaine", nombre(e.parSem, e.parSem < 10 ? 1 : 0)], ["Allure moy.", e.allure ? allure(e.allure) : "–"], ["Dernière", e.derniere ? dateCourte(e.derniere) : "–"]]
+    .map(([l, v]) => `<div><small>${l}</small><b>${v}</b></div>`).join("")}</div>`;
+  if (!c.retiree) h += `<div class="surtitre">Km par mois</div>` + miniBarres(e.mois);
+  h += muted(`Achetée le ${dateFr(c.achat)} (${age}) · la mousse tient environ 2 ans${e.longue ? ` · plus longue sortie ${km(e.longue)} km` : ""}${e.coutKm ? ` · ${nombre(e.coutKm, 2)} € par km` : ""}`);
+  if (e.aChanger) h += `<div class="conseil"><span>📅</span><div>À remplacer vers le <b>${jourLong(e.aChanger)}</b><small>au rythme de ${nombre(e.parSem, 0)} km par semaine · achète la suivante vers le ${jourLong(e.commander)} pour la roder</small></div></div>`;
+  return `<div class="cliquable" data-action="ouvrir-ch" data-id="${esc(c.id)}">${carte(h)}</div>`;
+}
+function ecranChaussures() {
+  const { auj } = maintenant(), etats = D.chaussures.map(c => etatChaussure(c, D.acts, auj));
+  const actives = etats.filter(e => !e.ch.retiree).sort((a, b) => b.pct - a.pct), retirees = etats.filter(e => e.ch.retiree);
+  const astuce = muted("Si tu choisis tes chaussures dans Strava, lie la paire au même nom pour un compte exact. Sinon l'appli compte toutes les sorties depuis la date d'achat.");
+  if (!etats.length) return `<div class="vide"><div class="gros">👟</div><h2>Suis l'usure de tes chaussures</h2>${muted("Une chaussure de running amortit bien pendant 600 à 800 km. Ajoute tes paires avec leur date d'achat : l'appli compte les km de tes sorties et te prévient quand il faut en racheter.")}</div>` + bouton("+ Ajouter une paire", "ouvrir-ch", "", { id: "" }) + astuce;
+  let h = "";
+  if (actives.length) {
+    const proch = actives.filter(e => e.aChanger).sort((a, b) => a.aChanger.localeCompare(b.aChanger))[0], tot90 = actives.reduce((t, e) => t + e.km90, 0);
+    let c = `<div class="trois"><div><b>${actives.length}</b><span>paire${actives.length > 1 ? "s" : ""} en service</span></div><div><b>${Math.round(actives.reduce((t, e) => t + e.km, 0))}</b><span>km au compteur</span></div><div><b>${proch ? dateCourte(proch.aChanger) : "–"}</b><span>prochain achat</span></div></div>`;
+    if (actives.length > 1 && tot90 > 0) {
+      c += `<div class="surtitre">Rotation · 90 derniers jours</div>` + barresH(actives.map(e => [e.ch.nom, `${pct(e.km90, tot90)} %`, e.km90]), v => `${Math.round(v)} km`);
+      const max = actives.reduce((m, e) => (e.km90 > m.km90 ? e : m));
+      c += muted(max.km90 / tot90 > .8 ? `Tu portes surtout tes ${esc(max.ch.nom)} : alterne davantage, la mousse récupère mieux en 24 à 48 h.` : "Bonne rotation : alterner les paires les fait durer plus longtemps et varie les appuis.");
+    } else c += muted("Astuce : alterner deux paires fait durer chacune plus longtemps (la mousse récupère en 24 à 48 h) et réduit le risque de blessure.");
+    h += carte(c, "Mon parc");
+    const course = D.seances.filter(x => x.type === "course" && x.date >= auj).sort((x, y) => x.date.localeCompare(y.date))[0];
+    if (course) {
+      const cp = chaussurePour("course", etats), dans = ecart(auj, course.date);
+      let corps = `<div><b>🏅 ${esc(course.titre)}</b></div>` + muted(`${jourLong(course.date)} · dans ${dans} jour${dans > 1 ? "s" : ""}`);
+      if (!cp) corps += badge("critical", "Aucune paire en état pour la course");
+      else {
+        const e = cp.e, projete = e.km + e.parSem * dans / 7;
+        const [nv, tx] = projete >= e.ch.km_max * .95 ? ["serious", `Le jour J, elle aura environ ${Math.round(projete)} km sur ${e.ch.km_max}. Achète une nouvelle paire et cours 3 ou 4 fois avec avant le ${jourLong(ajoute(course.date, -14))}.`]
+          : e.km < 40 ? ["warning", `Encore neuve (${Math.round(e.km)} km) : fais 2 ou 3 sorties avec avant la course, dont une à allure de course.`]
+          : ["good", `Elle aura environ ${Math.round(projete)} km le jour J : rodée et encore bien amortie.`];
+        corps += badge(nv, `👟 ${esc(e.ch.nom)}`) + muted(tx);
+      }
+      h += carte(corps, "Chaussures pour ta course");
+    }
+  }
+  for (const e of actives) h += carteChaussure(e);
+  h += bouton("+ Ajouter une paire", "ouvrir-ch", "", { id: "" });
+  if (retirees.length) h += carte(retirees.map(e => `<div class="rec cliquable" data-action="ouvrir-ch" data-id="${esc(e.ch.id)}"><div><b>${esc(e.ch.nom)}</b><div class="muted petit">${dateFr(e.ch.achat)} → ${dateFr(e.ch.retiree)}</div></div><div class="droite"><b>${Math.round(e.km)} km</b><div class="muted petit">${e.nb} sorties</div></div></div>`).join(""), "Paires retirées");
+  return h + astuce;
+}
+
+// ---------- écran Réglages
+const pasApas = (lib, k, mini, maxi, suf = "") => `<div class="pas"><span>${lib}</span><div>${bouton("−", "pas", "ghost petit", { k, d: -1, mini, maxi })}<b>${D.reglages[k]}${suf}</b>${bouton("+", "pas", "ghost petit", { k, d: 1, mini, maxi })}</div></div>`;
+const inter = (lib, k) => `<div class="pas"><span>${lib}</span><button class="inter ${D.reglages[k] ? "on" : ""}" data-action="bascule" data-k="${k}" aria-label="${esc(lib)}"><i></i></button></div>`;
+function ecranReglages() {
+  const r = D.reglages, nbStrava = D.acts.filter(a => a.source === "strava").length, nbMain = D.acts.filter(a => a.source === "main").length;
+  if (U.form.ville === undefined && r.ville) U.form.ville = r.ville.nom;
+  let h = carte(`<ol><li>Sur strava.com : <b>Paramètres → Mon compte → Télécharger ou supprimer votre compte → Demander votre archive</b>.</li><li>Strava t'envoie un e-mail avec un fichier <b>.zip</b>.</li><li>Choisis ce zip (ou le fichier <code>activities.csv</code> qu'il contient) ici :</li></ol>`
+    + `<label class="btn bleu">📦 Choisir le fichier Strava<input type="file" accept=".zip,.csv,application/zip,text/csv" data-import="strava"></label>`
+    + (D.importe ? muted(`Dernier import : ${dateFr(D.importe.date)} · ${nbStrava} sorties Strava${nbMain ? ` · ${nbMain} ajoutée(s) à la main` : ""}`) : "")
+    + bouton("+ Ajouter une sortie à la main", "ouvrir-sortie", "ghost"), "Mes sorties");
+  h += carte(inter("Utiliser ma position", "gps") + `<div class="ligne">${champ(r.gps ? "Ville de secours" : "Ville", "ville", { ph: "ex. Namur" })}${bouton("OK", "ville", "petit")}</div>` + (D.lieu ? muted(`Météo actuelle : ${esc(D.lieu)}`) : ""), "Où je cours");
+  h += carte(muted("Moment par défaut (modifiable chaque jour)") + segmente([["matin", "🌅 Matin"], ["soir", "🌇 Soir"]], r.moment, "reg-moment")
+    + pasApas("Matin : pas avant", "matin_debut", 4, r.matin_fin - 1, "h") + pasApas("Matin : fini avant", "matin_fin", r.matin_debut + 1, 14, "h")
+    + pasApas("Soir : pas avant", "soir_debut", 12, r.soir_fin - 1, "h") + pasApas("Soir : fini avant", "soir_fin", r.soir_debut + 1, 23, "h")
+    + inter("Éviter de courir dans le noir", "eviter_nuit") + inter("Je suis allergique au pollen", "allergie") + pasApas("Température idéale min", "t_min", -10, r.t_max - 1, "°") + pasApas("Température idéale max", "t_max", r.t_min + 1, 30, "°")
+    + muted("Jours où je ne peux jamais courir") + `<div class="puces">${JOURS_C.map((j, i) => `<button class="puce ${r.jours_impossibles.includes(i) ? "barre" : ""}" data-action="jour-off" data-v="${i}">${j}</button>`).join("")}</div>`, "Quand j'aime courir");
+  h += carte(muted("Sert aux zones et au calcul de la fatigue. Si tu ne connais pas ta FC max : environ 208 − 0,7 × ton âge.") + pasApas("FC max", "fc_max", 140, 220) + pasApas("FC au repos", "fc_repos", 35, 90), "Cœur");
+  h += carte(muted("Tout est enregistré uniquement sur ce téléphone. Fais une sauvegarde de temps en temps (par exemple dans Fichiers ou iCloud Drive).")
+    + bouton("💾 Sauvegarder mes données", "sauver", "ghost") + `<label class="btn ghost">↩︎ Restaurer une sauvegarde<input type="file" accept=".json,application/json" data-import="sauvegarde"></label>`
+    + bouton("Tout effacer sur ce téléphone", "tout-effacer", "danger"), "Mes données");
+  return h;
+}
+
+// ---------- formulaires
+function ecranSeance() {
+  const f = U.form, p = f.id ? planActuel().find(x => x.seance.id === f.id) : null;
+  return (p?.raison ? muted("↪ " + esc(p.raison)) : "") + puces(Object.entries(TYPES).map(([k, t]) => [k, `${t.emoji} ${t.nom}`]), f.type, "f-type")
+    + champ("Date prévue dans le programme", "date", { type: "date" }) + champ("Titre", "titre", { ph: "ex. 6 × 400 m" })
+    + champ("Détails", "details", { multi: true, ph: "ex. 15' échauffement, 6 × 400 m récup 1'30, 10' retour au calme" })
+    + `<div class="ligne">${champ("Durée (min)", "duree", { type: "number", extra: 'inputmode="numeric" min="1"' })}${champ("Distance (km, facultatif)", "km", { extra: 'inputmode="decimal"' })}</div>`
+    + muted("Le jour peut-il bouger selon la météo ?") + segmente([["non", "Oui, ±2 jours"], ["oui", "🔒 Jour fixe"]], f.fixe || f.type === "course" ? "oui" : "non", "f-fixe")
+    + bouton("Enregistrer", "seance-ok", "bleu") + (f.id ? bouton("Supprimer", "seance-suppr", "danger") : "");
+}
+const EXEMPLE = `16/12 ; 45 ; Footing ; endurance tranquille
+18/12 ; 55 ; Fractionné ; 15' échauffement + 8 × 400 m R=1'30 + 10' calme
+20/12 ; 1h30 ; Sortie longue ; dont 3 × 10' allure semi
+21/12 ; 35 ; Récupération ; très lent
+12/04/2027 ; 42km ; Marathon de Paris ; course`;
+function ecranImport() {
+  let h = muted("Colle ton programme : une séance par ligne, avec des « ; » entre les champs :")
+    + carte(`<code>date ; durée ou distance ; titre ; détails</code>` + muted("Durée : 45, 55min, 1h30 · Distance : 12km. Le type (footing, fractionné, sortie longue…) est deviné d'après le titre. Tu peux le corriger après."))
+    + champ("Programme", "texte", { multi: true, ph: EXEMPLE, extra: 'class="mono"' })
+    + `<div class="ligne">${bouton("Mettre l'exemple", "import-exemple", "ghost petit")}${bouton("Aperçu", "import-apercu", "petit")}</div>`;
+  if (U.apercu) {
+    const { seances, erreurs } = U.apercu;
+    h += erreurs.map(e => `<p class="erreur">${esc(e)}</p>`).join("");
+    if (seances.length) {
+      h += carte(seances.slice(0, 30).map(s => `<div class="rec"><span class="muted">${jourCourt(s.date)}</span><span>${TYPES[s.type].emoji} ${esc(s.titre)} · ${s.duree} min${s.fixe ? " 🔒" : ""}</span></div>`).join("") + (seances.length > 30 ? muted(`… et ${seances.length - 30} autres`) : ""), `Aperçu : ${seances.length} séance(s)`);
+      h += segmente([["ajouter", "Ajouter au programme"], ["remplacer", "Remplacer tout"]], U.form.mode || "ajouter", "f-mode") + bouton(`Importer ${seances.length} séance(s)`, "import-ok", "bleu");
+    }
+  }
+  return h;
+}
+function ecranChaussure() {
+  const f = U.form, noms = [...new Set(D.acts.map(a => a.chaussure).filter(Boolean))].sort();
+  let h = champ("Nom", "nom", { ph: "ex. Asics Gel-Nimbus bleues" }) + champ("Date d'achat", "achat", { type: "date" })
+    + `<div class="ligne">${champ("Km déjà faits avec", "km_depart", { extra: 'inputmode="decimal"' })}${champ("À changer après (km)", "km_max", { type: "number", extra: 'inputmode="numeric"' })}</div>`
+    + muted("Repère : 500 à 600 km pour une chaussure légère ou de compétition, 700 à 800 km pour une chaussure d'entraînement bien amortie.")
+    + muted("Elle sert surtout pour…") + `<div class="puces">${USAGES.map(([k, l]) => `<button class="puce ${(f.usage || "tout") === k ? "on" : ""}" data-action="f-usage" data-v="${k}">${l}</button>`).join("")}</div>`
+    + muted("L'appli s'en sert pour te conseiller la bonne paire selon la séance du jour.")
+    + champ("Prix payé en € (facultatif, pour le coût par km)", "prix", { extra: 'inputmode="decimal"' });
+  if (noms.length) h += champ("Chaussure dans Strava (facultatif)", "lien", { options: [["", "— Aucune : compter toutes les sorties depuis l'achat —"], ...noms.map(n => [n, n])] });
+  h += bouton("Enregistrer", "ch-ok", "bleu");
+  if (f.id) { const ex = D.chaussures.find(c => c.id === f.id) || {}; h += (ex.retiree ? bouton("Remettre en service", "ch-retour", "ghost") : bouton("Je ne la porte plus (retirer)", "ch-retirer", "ghost")) + bouton("Supprimer", "ch-suppr", "danger"); }
+  return h;
+}
+function ecranSortie() {
+  const f = U.form, noms = [...new Set([...D.chaussures.filter(c => !c.retiree).map(c => c.lien || c.nom), ...D.acts.map(a => a.chaussure).filter(Boolean)])];
+  return champ("Nom", "nom", { ph: "ex. Footing du matin" })
+    + `<div class="ligne">${champ("Date", "date", { type: "date" })}${champ("Heure", "heure", { type: "time" })}</div>`
+    + `<div class="ligne">${champ("Distance (km)", "km", { extra: 'inputmode="decimal"', ph: "10,2" })}${champ("Durée", "duree", { ph: "55 ou 1h05 ou 54:30" })}</div>`
+    + `<div class="ligne">${champ("FC moyenne (facultatif)", "fc", { type: "number", extra: 'inputmode="numeric"' })}${champ("Dénivelé + (m, facultatif)", "deniv", { type: "number", extra: 'inputmode="numeric"' })}</div>`
+    + (noms.length ? champ("Chaussures", "chaussure", { options: [["", "—"], ...noms.map(n => [n, n])] }) : "")
+    + bouton("Enregistrer", "sortie-ok", "bleu") + (f.id ? bouton("Supprimer cette sortie", "sortie-suppr", "danger") : "");
+}
+
+// ---------- affichage
+const ONGLETS = [["auj", "☀️", "Aujourd'hui"], ["semaine", "📅", "Semaine"], ["analyses", "📈", "Analyses"], ["chaussures", "👟", "Chaussures"], ["reglages", "⚙️", "Réglages"]];
+const VUES = { seance: ["Séance", ecranSeance], import: ["Importer un programme", ecranImport], chaussure: ["Chaussure", ecranChaussure], sortie: ["Sortie", ecranSortie] };
+let dernierEcran = null, derniersBandeaux = "";
+function afficher() {
+  try {
+    let entete, corps;
+    if (U.vue) { entete = `${bouton("‹ Retour", "retour", "ghost petit")}<b>${VUES[U.vue][0]}</b><span></span>`; corps = VUES[U.vue][1](); }
+    else {
+      entete = `<span></span><b>${ONGLETS.find(o => o[0] === U.onglet)[2]}</b><button class="btn ghost rond ${U.occupe ? "tourne" : ""}" data-action="actualiser" aria-label="Actualiser la météo">↻</button>`;
+      const plan = U.onglet === "auj" || U.onglet === "semaine" ? planActuel() : null;
+      corps = { auj: () => ecranAujourdhui(plan), semaine: () => ecranSemaine(plan), analyses: ecranAnalyses, chaussures: ecranChaussures, reglages: ecranReglages }[U.onglet]();
+    }
+    // les bandeaux ne s'animent que lorsqu'ils apparaissent
+    const cleBand = `${U.erreur || ""}|${U.message || ""}`, nouveau = cleBand !== derniersBandeaux ? "" : "style=\"animation:none\"";
+    derniersBandeaux = cleBand;
+    const band = (U.erreur ? `<div class="bandeau erreur" ${nouveau}>${esc(U.erreur)} ${bouton("OK", "ok-erreur", "ghost petit")}</div>` : "")
+      + (U.message ? `<div class="bandeau ok" ${nouveau}>${esc(U.message)} ${bouton("OK", "ok-message", "ghost petit")}</div>` : "");
+    document.getElementById("entete").innerHTML = entete;
+    const app = document.getElementById("app");
+    app.innerHTML = band + corps;
+    // animations d'arrivée seulement quand on change d'écran (pas à chaque toucher)
+    const ecran = U.vue || U.onglet + (U.onglet === "semaine" ? U.semaine : "") + (U.onglet === "analyses" ? U.periode + U.an : "");
+    app.classList.toggle("anime", ecran !== dernierEcran || U.animer === true);
+    dernierEcran = ecran; U.animer = false;
+    // barre d'onglets : construite une fois, l'indicateur glisse d'un onglet à l'autre
+    const nav = document.getElementById("onglets");
+    if (!nav.firstChild) nav.innerHTML = `<div class="pastille-nav"></div>` + ONGLETS.map(([k, ic, t]) => `<button data-action="onglet" data-v="${k}"><span>${ic}</span>${t}</button>`).join("");
+    nav.style.display = U.vue ? "none" : "";
+    const idx = ONGLETS.findIndex(o => o[0] === U.onglet);
+    nav.querySelectorAll("button").forEach((b, i) => b.classList.toggle("on", i === idx));
+    nav.querySelector(".pastille-nav").style.transform = `translateX(${idx * 100}%)`;
+    // petit rebond sur le contrôle qu'on vient de toucher
+    if (U.flash) { document.querySelectorAll(U.flash).forEach(el => el.classList.add("flash")); U.flash = null; }
+  } catch (e) {
+    document.getElementById("app").innerHTML = `<div class="bandeau erreur">Erreur d'affichage : ${esc(e.message)}</div>`;
+    console.error(e);
+  }
+}
+
+// ---------- actions longues
+async function lancer(fn) {
+  U.occupe = true; afficher();
+  try { await fn(); } catch (e) { signaler(e.message || e); } finally { U.occupe = false; afficher(); }
+}
+function position() {
+  return new Promise(ok => {
+    if (!navigator.geolocation) return ok(null);
+    const t = setTimeout(() => ok(null), 12000);
+    navigator.geolocation.getCurrentPosition(p => { clearTimeout(t); ok([p.coords.latitude, p.coords.longitude]); }, () => { clearTimeout(t); ok(null); }, { timeout: 10000, maximumAge: 3600000 });
+  });
+}
+async function majMeteo(forcer = false) {
+  if (!forcer && D.prev && Date.now() - D.prev.recu < 30 * 60 * 1000) return;
+  const r = D.reglages; let pos = null, lieu = null;
+  if (r.gps) { pos = await position(); lieu = "Ma position"; }
+  if (!pos && r.ville) { pos = [r.ville.lat, r.ville.lon]; lieu = r.ville.nom; }
+  if (!pos) { signaler("Pas de position : autorise la localisation ou choisis une ville dans Réglages."); return; }
+  garder("prev", await previsions(...pos)); garder("lieu", lieu);
+}
+function lireFormulaire() { document.querySelectorAll("[data-f]").forEach(el => { U.form[el.dataset.f] = el.value; }); }
+function ouvrir(vue, form) { U.vue = vue; U.form = form; U.apercu = null; window.scrollTo(0, 0); }
+const entier = (t, def = 0) => { const n = num(t); return n == null ? def : Math.round(n); };
+function lireDuree(t) {
+  t = String(t || "").trim().toLowerCase(); let m;
+  if ((m = t.match(/^(\d+)\s*h\s*(\d+)?$/))) return (+m[1] * 60 + (+m[2] || 0)) * 60;
+  if ((m = t.match(/^(\d+):(\d{2}):(\d{2})$/))) return +m[1] * 3600 + +m[2] * 60 + +m[3];
+  if ((m = t.match(/^(\d+):(\d{2})$/))) return +m[1] * 60 + +m[2];
+  const n = num(t); return n ? Math.round(n * 60) : null;
+}
+function telecharger(nom, texte) {
+  const url = URL.createObjectURL(new Blob([texte], { type: "application/json" })), a = document.createElement("a");
+  a.href = url; a.download = nom; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+const CLES = ["acts", "seances", "chaussures", "reglages", "choix", "places", "importe"];
+
+// ---------- fichiers choisis
+async function auChangement(ev) {
+  const el = ev.target;
+  if (!el.matches?.("input[type=file][data-import]") || !el.files?.length) return;
+  const fichier = el.files[0], quoi = el.dataset.import; el.value = "";
+  await lancer(async () => {
+    if (quoi === "strava") {
+      const texte = /\.zip$/i.test(fichier.name) || fichier.type.includes("zip") ? await csvDepuisZip(fichier) : await fichier.text();
+      const { activites, ignorees } = activitesDepuisCsv(texte);
+      if (!activites.length) throw new Error("Aucune course à pied trouvée dans ce fichier.");
+      const garderMain = D.acts.filter(a => a.source === "main"), parId = new Map(D.acts.filter(a => a.source === "strava").map(a => [a.id, a]));
+      for (const a of activites) parId.set(a.id, a);
+      garder("acts", [...parId.values(), ...garderMain].sort((a, b) => a.debut.localeCompare(b.debut)));
+      garder("importe", { date: maintenant().auj, nb: activites.length });
+      U.animer = true;
+      U.message = `${activites.length} courses importées ✓${ignorees.autres ? ` (${ignorees.autres} autres activités ignorées : vélo, marche…)` : ""}`;
+    } else {
+      const j = JSON.parse(await fichier.text());
+      if (!j || j.app !== "mes-courses") throw new Error("Ce fichier n'est pas une sauvegarde de Mes Courses.");
+      if (!confirm("Remplacer les données de ce téléphone par cette sauvegarde ?")) return;
+      for (const k of CLES) if (k in j.donnees) garder(k, j.donnees[k]);
+      charger(); U.message = "Sauvegarde restaurée ✓";
+    }
+  });
+}
+
+// ---------- clics
+function auClic(ev) {
+  const el = ev.target.closest?.("[data-action]");
+  if (!el) return;
+  if (U.vue) lireFormulaire();
+  if (["moment", "bascule", "reg-moment", "f-type", "f-fixe", "f-mode", "f-usage", "periode", "an", "jour-off", "pas"].includes(el.dataset.action))
+    U.flash = `[data-action="${el.dataset.action}"]` + ["v", "k", "jour", "d"].filter(k => el.dataset[k] != null).map(k => `[data-${k}="${CSS.escape(el.dataset[k])}"]`).join("");
+  const act = el.dataset.action, a = (k, def) => el.dataset[k] ?? def, { auj } = maintenant(), f = U.form, r = D.reglages, an = +auj.slice(0, 4);
+  switch (act) {
+    case "onglet": U.onglet = a("v"); U.vue = null; U.form = {}; window.scrollTo(0, 0); break;
+    case "retour": U.vue = null; U.form = {}; break;
+    case "actualiser": lancer(() => majMeteo(true)); return;
+    case "ok-erreur": U.erreur = null; break;
+    case "ok-message": U.message = null; break;
+    case "sel": { const g = a("g"), i = +a("i"); U.sel[g] = U.sel[g] === i ? null : i; break; }
+    case "periode":
+      U.periode = a("v"); U.sel = {};
+      if (U.periode === "perso" && !U.perso) { U.form.du = ajoute(auj, -29); U.form.au = auj; } break;
+    case "an": U.an = a("v"); U.sel = {}; break;
+    case "perso": lireFormulaire(); if (f.du && f.au && f.du <= f.au) { U.perso = [f.du, f.au]; U.sel = {}; } else signaler("Choisis deux dates (la première avant la seconde)."); break;
+    case "moment": garder("choix", { ...D.choix, [a("jour")]: a("v") }); break;
+    case "sem": U.semaine += +a("d"); break;
+    // séances du programme
+    case "ouvrir-seance": {
+      const s = D.seances.find(x => x.id === a("id"));
+      ouvrir("seance", s ? { id: s.id, type: s.type, date: s.date, titre: s.titre, details: s.details || "", duree: String(s.duree), km: s.km ? nombre(s.km, 1) : "", fixe: !!s.fixe }
+        : { type: "footing", date: a("date", auj), duree: "45", fixe: false });
+      break;
+    }
+    case "f-type": f.type = a("v"); break;
+    case "f-fixe": f.fixe = a("v") === "oui"; break;
+    case "seance-ok": {
+      const d = lireDate(f.date, an), du = entier(f.duree);
+      if (!d) { signaler("Choisis une date."); break; }
+      if (du <= 0) { signaler("Durée en minutes manquante."); break; }
+      const s = { id: f.id || nouvelId(), date: d, type: f.type, titre: (f.titre || "").trim().slice(0, 80) || TYPES[f.type].nom, details: (f.details || "").trim().slice(0, 400), duree: du, km: f.km ? num(f.km) : null, fixe: !!f.fixe || f.type === "course" };
+      garder("seances", [...D.seances.filter(x => x.id !== s.id), s].sort((x, y) => x.date.localeCompare(y.date)));
+      const pl = { ...D.places }; delete pl[s.id]; garder("places", pl);
+      U.vue = null; U.form = {}; break;
+    }
+    case "seance-suppr": if (confirm("Supprimer cette séance ?")) { garder("seances", D.seances.filter(x => x.id !== f.id)); U.vue = null; U.form = {}; } break;
+    // import du programme
+    case "vue": ouvrir(a("v"), { mode: "ajouter" }); break;
+    case "import-exemple": f.texte = EXEMPLE; U.apercu = lireProgramme(EXEMPLE, an); break;
+    case "import-apercu": U.apercu = lireProgramme(f.texte || "", an); break;
+    case "f-mode": f.mode = a("v"); break;
+    case "f-usage": f.usage = a("v"); break;
+    case "import-ok": {
+      const { seances } = lireProgramme(f.texte || "", an);
+      if (f.mode === "remplacer") { garder("seances", seances); garder("places", {}); }
+      else garder("seances", [...D.seances, ...seances].sort((x, y) => x.date.localeCompare(y.date)));
+      U.vue = null; U.form = {}; U.onglet = "semaine"; U.message = `${seances.length} séance(s) importée(s).`; break;
+    }
+    // sorties à la main
+    case "ouvrir-sortie": {
+      const s = D.acts.find(x => x.id === a("id"));
+      if (s && s.source !== "main") { U.message = "Cette sortie vient de Strava : elle se met à jour au prochain import."; break; }
+      const der = [...D.acts].reverse().find(x => x.chaussure);
+      ouvrir("sortie", s ? { id: s.id, nom: s.nom, date: dateDe(s), heure: s.debut.slice(11, 16), km: km(s.dist, 2), duree: duree(s.temps).replace(" min", ""), fc: s.fc ? String(s.fc) : "", deniv: s.deniv ? String(s.deniv) : "", chaussure: s.chaussure || "" }
+        : { nom: "Course", date: auj, heure: `${pad(new Date().getHours())}:00`, chaussure: der?.chaussure || "" });
+      break;
+    }
+    case "sortie-ok": {
+      const d = lireDate(f.date, an), dist = num(f.km), t = lireDuree(f.duree);
+      if (!d) { signaler("Choisis une date."); break; }
+      if (!dist || dist <= 0) { signaler("Distance en km manquante."); break; }
+      if (!t) { signaler("Durée manquante (ex. 55 ou 1h05)."); break; }
+      const s = { id: f.id || "m" + nouvelId(), nom: (f.nom || "Course").trim().slice(0, 100), sport: "run", debut: `${d}T${/^\d{2}:\d{2}$/.test(f.heure || "") ? f.heure : "08:00"}:00`,
+        dist: Math.round(dist * 1000), temps: t, deniv: entier(f.deniv), fc: entier(f.fc) > 40 ? entier(f.fc) : null, chaussure: f.chaussure || null, source: "main" };
+      garder("acts", [...D.acts.filter(x => x.id !== s.id), s].sort((x, y) => x.debut.localeCompare(y.debut)));
+      U.vue = null; U.form = {}; U.message = "Sortie enregistrée ✓"; break;
+    }
+    case "sortie-suppr": if (confirm("Supprimer cette sortie ?")) { garder("acts", D.acts.filter(x => x.id !== f.id)); U.vue = null; U.form = {}; } break;
+    // chaussures
+    case "ouvrir-ch": {
+      const c = D.chaussures.find(x => x.id === a("id"));
+      ouvrir("chaussure", c ? { id: c.id, nom: c.nom, achat: c.achat, km_depart: nombre(c.km_depart || 0), km_max: String(c.km_max), lien: c.lien || "", usage: c.usage || "tout", prix: c.prix ? nombre(c.prix, c.prix % 1 ? 2 : 0) : "" }
+        : { achat: auj, km_depart: "0", km_max: "700", lien: "", usage: "tout", prix: "" });
+      break;
+    }
+    case "ch-ok": case "ch-retirer": case "ch-retour": {
+      const d = lireDate(f.achat, an);
+      if (!(f.nom || "").trim()) { signaler("Donne un nom à la paire."); break; }
+      if (!d) { signaler("Choisis la date d'achat."); break; }
+      const ex = D.chaussures.find(x => x.id === f.id) || {};
+      const c = { id: f.id || nouvelId(), nom: f.nom.trim().slice(0, 60), achat: d, km_depart: num(f.km_depart) || 0, km_max: entier(f.km_max, 700) || 700, lien: f.lien || null, usage: f.usage || "tout", prix: num(f.prix) > 0 ? num(f.prix) : null,
+        retiree: act === "ch-retirer" ? auj : act === "ch-retour" ? null : ex.retiree || null };
+      garder("chaussures", [...D.chaussures.filter(x => x.id !== c.id), c]); U.vue = null; U.form = {}; break;
+    }
+    case "ch-suppr": if (confirm("Supprimer cette paire ?")) { garder("chaussures", D.chaussures.filter(x => x.id !== f.id)); U.vue = null; U.form = {}; } break;
+    // réglages
+    case "bascule": { const k = a("k"); garder("reglages", { ...r, [k]: !r[k] }); if (k === "gps") { lancer(() => majMeteo(true)); return; } break; }
+    case "pas": { const k = a("k"); garder("reglages", { ...r, [k]: Math.max(+a("mini"), Math.min(+a("maxi"), r[k] + +a("d"))) }); break; }
+    case "reg-moment": garder("reglages", { ...r, moment: a("v") }); break;
+    case "jour-off": { const i = +a("v"), js = r.jours_impossibles; garder("reglages", { ...r, jours_impossibles: js.includes(i) ? js.filter(x => x !== i) : [...js, i] }); break; }
+    case "ville": {
+      lireFormulaire(); const nom = (U.form.ville || "").trim(); if (!nom) break;
+      lancer(async () => { const v = await chercherVille(nom); if (!v) { signaler("Ville introuvable."); return; } garder("reglages", { ...D.reglages, ville: v }); U.form.ville = v.nom; await majMeteo(true); });
+      return;
+    }
+    case "sauver": {
+      const donnees = Object.fromEntries(CLES.map(k => [k, D[k]]));
+      telecharger(`mes-courses-${auj}.json`, JSON.stringify({ app: "mes-courses", version: 1, date: auj, donnees }));
+      break;
+    }
+    case "tout-effacer":
+      if (confirm("Tout effacer (sorties, programme, chaussures, réglages) sur ce téléphone ?")) { Object.keys(localStorage).filter(k => k.startsWith(PREFIXE)).forEach(k => localStorage.removeItem(k)); charger(); }
+      break;
+  }
+  afficher();
+}
+
+// ---------- démarrage
+if (typeof window !== "undefined" && !window.__TEST__) {
+  document.addEventListener("click", auClic);
+  document.addEventListener("change", auChangement);
+  // effet d'onde sous le doigt
+  document.addEventListener("pointerdown", ev => {
+    const b = ev.target.closest?.(".btn, .puce, .seg button, nav button");
+    if (!b) return;
+    const r = b.getBoundingClientRect(), t = Math.max(r.width, r.height) * 2.2, o = document.createElement("span");
+    o.className = "onde"; o.style.cssText = `width:${t}px;height:${t}px;left:${ev.clientX - r.left - t / 2}px;top:${ev.clientY - r.top - t / 2}px`;
+    if (getComputedStyle(b).position === "static") b.style.position = "relative";
+    b.style.overflow = "hidden"; b.appendChild(o); setTimeout(() => o.remove(), 650);
+  }, { passive: true });
+  charger();
+  const [h, sous] = location.hash.slice(1).split("-"); if (ONGLETS.some(o => o[0] === h)) U.onglet = h;
+  if (SOUS_AN.some(o => o[0] === sous)) U.an = sous;
+  afficher();
+  lancer(() => majMeteo());
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") lancer(() => majMeteo()); });
+}
+</script>
+</body>
+</html>
