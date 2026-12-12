@@ -1549,6 +1549,8 @@ function telecharger(nom, texte) {
   const url = URL.createObjectURL(new Blob([texte], { type: "application/json" })), a = document.createElement("a");
   a.href = url; a.download = nom; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
+/** Même sortie ? Même jour et distance à 10 % près (au moins 400 m de marge) */
+const memeSortie = (m, s) => dateDe(m) === dateDe(s) && Math.abs(m.dist - s.dist) <= Math.max(400, s.dist * .1);
 const CLES = ["acts", "seances", "chaussures", "reglages", "choix", "places", "importe"];
 
 // ---------- fichiers choisis
@@ -1561,12 +1563,24 @@ async function auChangement(ev) {
       const texte = /\.zip$/i.test(fichier.name) || fichier.type.includes("zip") ? await csvDepuisZip(fichier) : await fichier.text();
       const { activites, ignorees } = activitesDepuisCsv(texte);
       if (!activites.length) throw new Error("Aucune course à pied trouvée dans ce fichier.");
-      const garderMain = D.acts.filter(a => a.source === "main"), parId = new Map(D.acts.filter(a => a.source === "strava").map(a => [a.id, a]));
+      const parId = new Map(D.acts.filter(a => a.source === "strava").map(a => [a.id, a]));
       for (const a of activites) parId.set(a.id, a);
-      garder("acts", [...parId.values(), ...garderMain].sort((a, b) => a.debut.localeCompare(b.debut)));
+      // une sortie ajoutée à la main qui existe aussi dans Strava est remplacée par celle de Strava (pas de doublon)
+      const strava = [...parId.values()], garderMain = [], prises = new Set();
+      let fusionnees = 0;
+      for (const m of D.acts.filter(a => a.source === "main")) {
+        // la sortie Strava du même jour la plus proche en distance, pas déjà associée à une autre
+        const s = strava.filter(x => !prises.has(x.id) && memeSortie(m, x)).sort((a, b) => Math.abs(a.dist - m.dist) - Math.abs(b.dist - m.dist))[0];
+        if (s) prises.add(s.id);
+        if (!s) { garderMain.push(m); continue; }
+        fusionnees++;
+        if (!s.chaussure && m.chaussure) s.chaussure = m.chaussure;   // on garde la chaussure choisie à la main
+        if (!s.fc && m.fc) s.fc = m.fc;
+      }
+      garder("acts", [...strava, ...garderMain].sort((a, b) => a.debut.localeCompare(b.debut)));
       garder("importe", { date: maintenant().auj, nb: activites.length });
       U.animer = true;
-      U.message = `${activites.length} courses importées ✓${ignorees.autres ? ` (${ignorees.autres} autres activités ignorées : vélo, marche…)` : ""}`;
+      U.message = `${activites.length} courses importées ✓${fusionnees ? ` · ${fusionnees} sortie(s) ajoutée(s) à la main déjà dans Strava : remplacée(s), pas de doublon` : ""}${ignorees.autres ? ` (${ignorees.autres} autres activités ignorées : vélo, marche…)` : ""}`;
     } else {
       const j = JSON.parse(await fichier.text());
       if (!j || j.app !== "mes-courses") throw new Error("Ce fichier n'est pas une sauvegarde de Mes Courses.");
@@ -1646,6 +1660,8 @@ function auClic(ev) {
       if (!t) { signaler("Durée manquante (ex. 55 ou 1h05)."); break; }
       const s = { id: f.id || "m" + nouvelId(), nom: (f.nom || "Course").trim().slice(0, 100), sport: "run", debut: `${d}T${/^\d{2}:\d{2}$/.test(f.heure || "") ? f.heure : "08:00"}:00`,
         dist: Math.round(dist * 1000), temps: t, deniv: entier(f.deniv), fc: entier(f.fc) > 40 ? entier(f.fc) : null, chaussure: f.chaussure || null, source: "main" };
+      const deja = !f.id && D.acts.find(x => x.source === "strava" && memeSortie(s, x));
+      if (deja && !confirm(`Strava contient déjà « ${deja.nom} » ce jour-là (${km(deja.dist)} km). L'ajouter quand même ?`)) break;
       garder("acts", [...D.acts.filter(x => x.id !== s.id), s].sort((x, y) => x.debut.localeCompare(y.debut)));
       U.vue = null; U.form = {}; U.message = "Sortie enregistrée ✓"; break;
     }
