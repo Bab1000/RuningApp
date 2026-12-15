@@ -33,10 +33,20 @@ button,input,select,textarea{font:inherit;color:inherit}
 ::selection{background:rgba(255,107,53,.35)}
 
 /* ---------- en-tête et barre d'onglets */
-header{position:sticky;top:0;z-index:20;display:grid;grid-template-columns:92px 1fr 92px;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;
+header{position:sticky;top:0;z-index:20;display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;
   background:rgba(8,8,11,.72);backdrop-filter:saturate(1.8) blur(20px);-webkit-backdrop-filter:saturate(1.8) blur(20px);border-bottom:1px solid var(--bord)}
 header b{text-align:center;font-size:16px;font-weight:650;letter-spacing:-.01em}
-header>:last-child{justify-self:end}
+header>:last-child{justify-self:end}header>:first-child{justify-self:start}
+
+/* ---------- bulle « Enregistré » */
+#toast{position:fixed;left:50%;bottom:calc(100px + env(safe-area-inset-bottom));transform:translate(-50%,20px);z-index:50;padding:10px 18px;border-radius:999px;font-size:14px;font-weight:700;
+  background:rgba(48,209,88,.16);color:#9ef0b3;border:1px solid rgba(48,209,88,.4);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);opacity:0;pointer-events:none;transition:opacity .25s,transform .35s var(--ressort)}
+#toast.vu{opacity:1;transform:translate(-50%,0)}
+
+/* ---------- propositions et boutons des séances */
+.suggestion{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:14px;background:rgba(77,163,255,.08);border:1px solid rgba(77,163,255,.28);font-size:14px}
+.suggestion small{display:block;font-size:12px;color:var(--encre2)}
+.boutons{display:flex;flex-wrap:wrap;gap:8px;margin-top:2px}
 main{max-width:620px;margin:0 auto;padding:18px 16px;display:flex;flex-direction:column;gap:14px}
 nav{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:20;width:min(560px,calc(100% - 20px));display:flex;padding:6px;
   background:rgba(22,22,28,.78);backdrop-filter:saturate(1.8) blur(24px);-webkit-backdrop-filter:saturate(1.8) blur(24px);border:1px solid var(--bord2);border-radius:24px;box-shadow:0 12px 40px rgba(0,0,0,.55)}
@@ -152,7 +162,7 @@ input[type=file]{display:none}
 .seance{position:relative;background:linear-gradient(90deg,color-mix(in srgb,var(--t) 14%,transparent),transparent 45%),var(--carte2);border:1px solid var(--bord);border-radius:18px;padding:13px 14px 13px 18px;display:flex;flex-direction:column;gap:5px;cursor:pointer;transition:transform .2s var(--ressort),border-color .2s;overflow:hidden}
 .seance::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:4px;border-radius:0 4px 4px 0;background:var(--t);box-shadow:0 0 14px var(--t)}
 .seance:active{transform:scale(.98)}
-.seance.manque{opacity:.55}.seance.manque .st{text-decoration:line-through}
+.seance.manque>:not(.boutons):not(.suggestion){opacity:.55}.seance.manque .st{text-decoration:line-through}
 .sh{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
 .si{font-size:11px;color:var(--encre2);font-weight:750;letter-spacing:.06em}
 .st{font-size:17px;font-weight:750;letter-spacing:-.02em}.sd{font-size:14px;color:#d6d6de}
@@ -509,22 +519,36 @@ function noteHeure(w, j, r) {
 }
 const fenetre = (r, m) => (m === "matin" ? [r.matin_debut, r.matin_fin] : [r.soir_debut, r.soir_fin]);
 const notesDuJour = (prev, jour, r) => prev.heures.filter(h => h.date === jour).map(h => noteHeure(h, prev.jours[jour], r));
+/** Note d'un créneau précis : 60 % la moyenne des heures, 40 % la pire */
+function evaluerCreneau(notes, jour, moment, dep, dureeMin) {
+  const n = Math.max(1, Math.ceil(dureeMin / 60)), h0 = Math.floor(dep / 60), nh = n + (dep % 60 ? 1 : 0);
+  const hs = notes.filter(x => x.heure >= h0 && x.heure < h0 + nh);
+  if (!hs.length) return null;
+  const moy = hs.reduce((a, x) => a + x.note, 0) / hs.length;
+  return { date: jour, moment, debut: dep, fin: dep + dureeMin, note: Math.round(.6 * moy + .4 * Math.min(...hs.map(x => x.note))), hs };
+}
 function meilleurCreneau(prev, jour, moment, dureeMin, r, pasAvant = 0) {
   if (!prev || !prev.jours[jour]) return null;
   const notes = notesDuJour(prev, jour, r);
   if (!notes.length) return null;
-  const [d0, f0] = fenetre(r, moment), n = Math.max(1, Math.ceil(dureeMin / 60));
+  const [d0, f0] = fenetre(r, moment);
   let best = null;
   for (let dep = d0 * 60; dep + dureeMin <= f0 * 60; dep += 30) {
     if (dep < pasAvant) continue;
-    const h0 = Math.floor(dep / 60), nh = n + (dep % 60 ? 1 : 0);
-    const hs = notes.filter(x => x.heure >= h0 && x.heure < h0 + nh);
-    if (!hs.length) continue;
-    const moy = hs.reduce((a, x) => a + x.note, 0) / hs.length;
-    const note = Math.round(.6 * moy + .4 * Math.min(...hs.map(x => x.note)));
-    if (!best || note > best.note) best = { date: jour, moment, debut: dep, fin: dep + dureeMin, note, hs };
+    const c = evaluerCreneau(notes, jour, moment, dep, dureeMin);
+    if (c && (!best || c.note > best.note)) best = c;
   }
-  if (!best) return null;
+  return best ? completer(best) : null;
+}
+/** Météo d'une séance à heure fixe (une course, par exemple) */
+function creneauA(prev, jour, dep, dureeMin, r) {
+  if (!prev || !prev.jours[jour]) return null;
+  const c = evaluerCreneau(notesDuJour(prev, jour, r), jour, dep < 13 * 60 ? "matin" : "soir", dep, dureeMin);
+  if (!c) return null;
+  c.fixe = true;
+  return completer(c);
+}
+function completer(best) {
   const hs = best.hs;
   best.etoiles = Math.max(1, Math.round(best.note / 20));
   best.resume = resume(hs);
@@ -580,25 +604,38 @@ const libelleCreneau = c => `${heureMin(c.debut)} – ${heureMin(c.fin)}`;
 const motNote = n => (n >= 85 ? "Idéal" : n >= 70 ? "Bien" : n >= 50 ? "Correct" : n >= 30 ? "Difficile" : "À éviter");
 const niveauNote = n => (n >= 70 ? "good" : n >= 50 ? "warning" : n >= 30 ? "serious" : "critical");
 
-// ------------------------------------------------------------ programme qui se réorganise
+// ------------------------------------------------------------ programme : rien ne bouge tout seul, l'appli propose
 const HORIZON = 13;
 function momentDuJour(jour, choix, r, auj, mn) {
   if (choix[jour]) return choix[jour];
   if (jour === auj && r.moment === "matin" && mn > fenetre(r, "matin")[1] * 60 - 45) return "soir";
   return r.moment;
 }
-const fixe = s => s.fixe || s.type === "course";
+/** "09:30" -> 570 minutes, sinon null */
+const hMin = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(t || ""); return m ? +m[1] * 60 + +m[2] : null; };
+const hTexte = mn => `${pad(Math.floor(mn / 60))}:${pad(mn % 60)}`;
+/** Séance qui ne reçoit jamais de proposition de jour : course, jour verrouillé ou heure de départ fixée */
+const fixe = s => s.fixe || s.type === "course" || hMin(s.heure) != null;
 function construirePlan(seances, acts, prev, r, choix, places, auj, mn) {
   const finH = ajoute(auj, HORIZON);
   const parJour = {};
   for (const a of acts) if (estCourse(a) && a.dist > 1000) (parJour[dateDe(a)] ||= []).push(a);
   const utilisees = new Set(), items = new Map();
-  const ancre = s => (fixe(s) ? s.date : places[s.id] || s.date);
-  const creneau = (s, jour) => { const m = momentDuJour(jour, choix, r, auj, mn); return [m, meilleurCreneau(prev, jour, m, s.duree, r, jour === auj ? mn + 10 : 0)]; };
+  const ancre = s => places[s.id] || s.date;    // la date choisie par la personne (bouton « Déplacer »), sinon celle du programme
+  const creneau = (s, jour) => {
+    const h = hMin(s.heure);
+    if (h != null) return [h < 13 * 60 ? "matin" : "soir", creneauA(prev, jour, h, s.duree, r)];
+    const m = momentDuJour(jour, choix, r, auj, mn);
+    return [m, meilleurCreneau(prev, jour, m, s.duree, r, jour === auj ? mn + 10 : 0)];
+  };
   const faite = (s, a) => { utilisees.add(a.id); const d = dateDe(a); items.set(s.id, { seance: s, date: d, moment: momentDuJour(d, choix, r, auj, mn), creneau: null, statut: "fait", deplacee: d !== s.date, sortie: a }); };
 
-  // 1) séances déjà faites : une sortie le jour prévu, ou à 2 jours près dans la même semaine
-  const passees = seances.filter(s => ancre(s) <= auj).sort((a, b) => ancre(a).localeCompare(ancre(b)));
+  // 0) sorties reliées à une séance avec le bouton « Fait »
+  const ids = new Set(seances.map(s => s.id));
+  for (const s of seances) { const a = acts.find(x => x.seance === s.id && !utilisees.has(x.id)); if (a) faite(s, a); }
+  for (const a of acts) if (a.seance && ids.has(a.seance)) utilisees.add(a.id);
+  // 1) séances faites sans le bouton : une sortie le jour prévu, ou à 2 jours près dans la même semaine
+  const passees = seances.filter(s => !items.has(s.id) && ancre(s) <= auj).sort((a, b) => ancre(a).localeCompare(ancre(b)));
   for (const s of passees) {
     const libres = (parJour[ancre(s)] || []).filter(a => !utilisees.has(a.id));
     if (libres.length) faite(s, libres.reduce((m, a) => (a.dist > m.dist ? a : m)));
@@ -613,37 +650,41 @@ function construirePlan(seances, acts, prev, r, choix, places, auj, mn) {
       if (x) { faite(s, x); break; }
     }
   }
-  // 2) à placer
-  const sem = debutSem(auj), aPlacer = [];
+  // 2) chaque séance reste à sa date
+  const sem = debutSem(auj), aEtudier = [];
   for (const s of seances) {
     if (items.has(s.id)) continue;
     const a0 = ancre(s);
     if (a0 < auj) {
-      if (!fixe(s) && TYPES[s.type].cle && debutSem(a0) === sem) aPlacer.push([s, true]);
-      else items.set(s.id, { seance: s, date: a0, moment: r.moment, creneau: null, statut: "manque", deplacee: a0 !== s.date });
+      items.set(s.id, { seance: s, date: a0, moment: r.moment, creneau: null, statut: "manque", deplacee: a0 !== s.date });
+      if (!fixe(s) && !places[s.id] && TYPES[s.type].cle && debutSem(a0) === sem) aEtudier.push([s, true]);
       continue;
     }
-    if (fixe(s) || s.date > finH) { const [m, c] = creneau(s, s.date); items.set(s.id, { seance: s, date: s.date, moment: m, creneau: c, statut: "prevu", deplacee: false }); continue; }
-    aPlacer.push([s, false]);
+    const [m, c] = creneau(s, a0);
+    items.set(s.id, { seance: s, date: a0, moment: m, creneau: c, statut: "prevu", deplacee: a0 !== s.date });
+    if (!fixe(s) && !places[s.id] && a0 <= finH) aEtudier.push([s, false]);
   }
-  // 3) optimisation semaine par semaine
+  // 3) propositions de déplacement, semaine par semaine (meilleure météo, pas deux séances dures de suite, ordre gardé)
   const parSem = {};
-  for (const [s, ratt] of aPlacer) (parSem[ratt ? sem : debutSem(s.date)] ||= []).push([s, ratt]);
+  for (const [s, ratt] of aEtudier) (parSem[ratt ? sem : debutSem(s.date)] ||= []).push([s, ratt]);
   for (const [semaine, liste] of Object.entries(parSem)) {
-    const occupes = new Set([...items.values()].filter(i => debutSem(i.date) === semaine && i.statut !== "manque").map(i => i.date));
-    const durs = new Set([...items.values()].filter(i => TYPES[i.seance.type].dure && i.statut !== "manque").map(i => i.date));
+    const etudiees = new Set(liste.map(x => x[0].id));
+    const autres = [...items.values()].filter(i => !etudiees.has(i.seance.id) && i.statut !== "manque");
+    const occupes = new Set(autres.filter(i => debutSem(i.date) === semaine).map(i => i.date));
+    const durs = new Set(autres.filter(i => TYPES[i.seance.type].dure).map(i => i.date));
     const ordre = [...liste].sort((a, b) => a[0].date.localeCompare(b[0].date));
     const options = ordre.map(([s, ratt]) => {
       const dure = TYPES[s.type].dure, opts = [];
       for (let k = 0; k < 7; k++) {
         const d = ajoute(semaine, k);
         if (d < auj || (!ratt && Math.abs(ecart(s.date, d)) > 2)) continue;
-        if (d !== s.date && r.jours_impossibles.includes(jsem(d))) continue;
+        const interdit = r.jours_impossibles.includes(jsem(d));
+        if (interdit && d !== s.date) continue;
         const [m, c] = creneau(s, d);
         if (d === auj && !c) continue;
         const meteo = c ? 100 - c.note : prev && d <= finH && prev.jours[d] ? 60 : 35;
-        const bouge = ratt ? 3 * ecart(auj, d) : 12 * Math.abs(ecart(s.date, d)); // ne bouge que si nettement mieux
-        opts.push({ date: d, cout: meteo * (dure ? 1 : .6) + bouge, moment: m, creneau: c });
+        const bouge = ratt ? 3 * ecart(auj, d) : 12 * Math.abs(ecart(s.date, d)); // ne propose que si nettement mieux
+        opts.push({ date: d, cout: meteo * (dure ? 1 : .6) + bouge + (interdit ? 80 : 0), moment: m, creneau: c });
       }
       opts.sort((a, b) => a.cout - b.cout);
       opts.push({ date: null, cout: TYPES[s.type].cle ? 400 : 150 });
@@ -673,22 +714,16 @@ function construirePlan(seances, acts, prev, r, choix, places, auj, mn) {
     resoudre(ordre.map((_, i) => i).filter(i => !ordre[i][1]), true);   // séances de la semaine (ordre gardé)
     resoudre(ordre.map((_, i) => i).filter(i => ordre[i][1]), false);   // puis rattrapages dans les jours libres
     ordre.forEach(([s, ratt], i) => {
-      const o = choisi[i];
-      if (!o || !o.date) { items.set(s.id, { seance: s, date: s.date, moment: r.moment, creneau: null, statut: "sans-place", deplacee: false, raison: "Pas de jour libre adapté cette semaine : séance à sauter ou à placer à la main." }); return; }
-      const dep = o.date !== s.date;
-      const raison = ratt ? `Séance du ${jourLong(s.date)} pas encore faite : déplacée pour la rattraper.` : dep ? `Déplacée depuis ${jourLong(s.date)} pour avoir une meilleure météo.` : null;
-      items.set(s.id, { seance: s, date: o.date, moment: o.moment, creneau: o.creneau, statut: "prevu", deplacee: dep, raison });
+      const o = choisi[i], it = items.get(s.id);
+      if (!o || !o.date || o.date === it.date) return;
+      const quand = o.creneau ? `${o.moment === "matin" ? "🌅" : "🌇"} ${libelleCreneau(o.creneau)} · météo ${o.creneau.note}/100` : "";
+      if (ratt) { it.suggestion = { date: o.date, titre: `La rattraper ${jourLong(o.date)} ?`, detail: quand || "jour libre dans la semaine" }; return; }
+      const gain = (o.creneau?.note ?? 0) - (it.creneau?.note ?? 0), interdit = r.jours_impossibles.includes(jsem(it.date));
+      if (gain >= 10 || interdit) it.suggestion = { date: o.date, titre: `Meilleur jour : ${jourLong(o.date)}`,
+        detail: interdit ? `${quand}${quand ? " · " : ""}${JOURS[jsem(it.date)]} est un jour où tu ne peux pas courir` : `${quand} au lieu de ${it.creneau?.note ?? "?"}/100 le ${jourLong(it.date)}` };
     });
   }
   return [...items.values()].sort((a, b) => a.date.localeCompare(b.date) || (a.creneau?.debut || 0) - (b.creneau?.debut || 0));
-}
-function datesRetenues(plan, places, auj) {
-  const res = { ...places };
-  for (const p of plan) {
-    if (p.statut === "manque" || p.statut === "sans-place" || (p.date < auj && p.statut !== "fait")) continue;
-    res[p.seance.id] = p.date;
-  }
-  return res;
 }
 
 // ------------------------------------------------------------ analyses
@@ -890,9 +925,11 @@ function colonnes(entete) {
     date: un(x => /^(activity date|date de l activite|date)$/.test(x) || (x.includes("date") && x.includes("activit"))),
     nom: un(x => /^(activity name|nom de l activite|nom)$/.test(x) || (x.includes("nom") && x.includes("activit"))),
     type: un(x => /^(activity type|type d activite|type de l activite|type)$/.test(x) || (x.includes("type") && x.includes("activit"))),
-    ecoule: tous(x => x.includes("elapsed") || x.includes("ecoule")),
-    mouvement: tous(x => x.includes("moving") || x.includes("deplacement") || x.includes("mouvement")),
-    distance: tous(x => x === "distance" || x.startsWith("distance")),
+    // seulement les colonnes exactes : l'export contient aussi « Vitesse moyenne (temps écoulé) », « Déplacement-transport »,
+    // « Distance en descente », « Distance ajustée selon la pente »… qu'il ne faut surtout pas prendre
+    ecoule: tous(x => /^(elapsed time|temps ecoule)$/.test(x)),
+    mouvement: tous(x => /^(moving time|duree de deplacement|temps de deplacement|temps en mouvement|duree en mouvement)$/.test(x)),
+    distance: tous(x => x === "distance"),
     fc: un(x => (x.includes("average") || x.includes("moyenne")) && (x.includes("heart") || x.includes("cardiaque"))),
     deniv: un(x => x === "elevation gain" || x.includes("denivele positif") || x.includes("gain d altitude") || x.includes("gain d elevation")),
     materiel: un(x => x.includes("gear") || x.includes("equipement") || x.includes("materiel")),
@@ -908,9 +945,11 @@ function activitesDepuisCsv(texte) {
     const get = i => (i >= 0 ? row[i] : undefined);
     const type = simple(get(c.type) || "");
     const debut = dateStrava(get(c.date) || "");
-    // distance : la dernière colonne remplie (souvent en mètres) ; petite valeur = km
-    let dist = null; for (const i of [...c.distance].reverse()) { const v = num(row[i]); if (v != null && v > 0) { dist = v; break; } }
-    if (dist != null && dist < 300) dist *= 1000;
+    // distance : l'export a deux colonnes « Distance », la 1re en km (10,34), la 2e en mètres (10339.0)
+    let dist = null;
+    const enM = c.distance.length > 1 ? num(row[c.distance[c.distance.length - 1]]) : null, enKm = num(row[c.distance[0]]);
+    if (enM != null && enM > 0) dist = enM;
+    else if (enKm != null && enKm > 0) dist = c.distance.length > 1 || enKm < 300 ? enKm * 1000 : enKm;
     // durée : le temps en mouvement en priorité (sans les pauses), sinon le temps écoulé
     let temps = null; for (const i of [...[...c.mouvement].reverse(), ...[...c.ecoule].reverse()]) { const v = num(row[i]); if (v != null && v > 0) { temps = v; break; } }
     if (!debut || !dist || !temps) { ignorees.illisibles++; continue; }
@@ -1062,15 +1101,30 @@ const U = { onglet: "auj", vue: null, form: {}, an: "resume", periode: "30j", pe
 function charger() {
   Object.assign(D, { acts: lire("acts", []), seances: lire("seances", []), chaussures: lire("chaussures", []), reglages: { ...REGLAGES_DEFAUT, ...lire("reglages", {}) },
     choix: lire("choix", {}), places: lire("places", {}), prev: lire("prev", null), lieu: lire("lieu", null), importe: lire("importe", null) });
+  // ancienne version : les séances étaient déplacées automatiquement. Désormais seule la personne déplace : on repart des dates du programme.
+  if (!lire("v2", false)) { D.places = {}; ecrire("places", {}); ecrire("v2", true); }
 }
-function garder(cle, v) { D[cle] = v; ecrire(cle, v); }
+const CLES_PERSO = ["acts", "seances", "chaussures", "reglages", "choix", "places"];
+function garder(cle, v) {
+  D[cle] = v; ecrire(cle, v);
+  if (CLES_PERSO.includes(cle)) toast("✓ Enregistré");
+}
+/** Petite bulle de confirmation en bas de l'écran */
+let minuteurToast = null;
+function toast(t) {
+  if (typeof document === "undefined") return;
+  let el = document.getElementById("toast");
+  if (!el) { el = document.createElement("div"); el.id = "toast"; document.body.appendChild(el); }
+  el.textContent = t; el.classList.remove("vu"); void el.offsetWidth; el.classList.add("vu");
+  clearTimeout(minuteurToast); minuteurToast = setTimeout(() => el.classList.remove("vu"), 1600);
+}
+/** L'écran en cours (onglet, formulaire en cours de saisie…) est gardé : on le retrouve même après avoir quitté l'appli */
+const ETAT = ["onglet", "vue", "form", "an", "periode", "perso", "semaine"];
+function sauverEcran() { ecrire("ecran", Object.fromEntries(ETAT.map(k => [k, U[k]]))); }
 function signaler(m) { m = String(m); if (!U.erreur) U.erreur = m; else if (!U.erreur.includes(m)) U.erreur += " / " + m; }
 function planActuel() {
   const { auj, mn } = maintenant();
-  const p = construirePlan(D.seances, D.acts, D.prev, D.reglages, D.choix, D.places, auj, mn);
-  const n = datesRetenues(p, D.places, auj);
-  if (JSON.stringify(n) !== JSON.stringify(D.places)) garder("places", n);
-  return p;
+  return construirePlan(D.seances, D.acts, D.prev, D.reglages, D.choix, D.places, auj, mn);
 }
 
 // petits morceaux d'HTML
@@ -1101,14 +1155,25 @@ function champ(lib, nom, { type = "text", ph = "", multi = false, extra = "", op
 }
 const STATUTS = { fait: ["Faite", "good", "✓"], prevu: ["Prévue", "prevue", "•"], manque: ["Manquée", "critical", "✕"], "sans-place": ["Pas de place", "serious", "!"] };
 function carteSeance(p, compact = false) {
-  const s = p.seance, t = TYPES[s.type], [lib, niv, ic] = STATUTS[p.statut], c = p.creneau, a = p.sortie;
+  const s = p.seance, t = TYPES[s.type], [lib, niv, ic] = STATUTS[p.statut], c = p.creneau, a = p.sortie, { auj } = maintenant(), h0 = hMin(s.heure);
   let h = `<div class="seance ${p.statut}" style="--t:${t.couleur}" data-action="ouvrir-seance" data-id="${esc(s.id)}">`
     + `<div class="sh"><div><div class="si">${t.emoji} ${t.nom.toUpperCase()} · ${s.duree} MIN${s.km ? ` · ${nombre(s.km, 1)} KM` : ""}${s.fixe ? " · 🔒" : ""}</div><div class="st">${esc(s.titre)}</div></div>`
     + `<div class="badge petit"><span class="pastille ${niv}">${ic}</span>${lib}</div></div>`;
   if (!compact && s.details) h += `<div class="sd">${esc(s.details)}</div>`;
-  if (p.statut === "prevu" && c) { h += `<div><b>${p.moment === "matin" ? "🌅" : "🌇"} ${libelleCreneau(c)}</b> ${etoiles(c.etoiles)}</div>`; if (!compact) h += `<div class="muted petit">${esc(c.resume)}</div>`; }
-  if (p.raison) h += `<div class="raison">↪ ${esc(p.raison)}</div>`;
+  if (p.statut === "prevu") {
+    if (h0 != null) h += `<div><b>🕘 Départ à ${heureMin(h0)}</b> <span class="muted petit">heure fixe</span>${c ? ` · ${etoiles(c.etoiles)} <span class="muted petit">météo ${c.note}/100</span>` : ""}</div>`;
+    else if (c) h += `<div><b>${p.moment === "matin" ? "🌅" : "🌇"} ${libelleCreneau(c)}</b> ${etoiles(c.etoiles)}</div>`;
+    if (c && !compact) h += `<div class="muted petit">${esc(c.resume)}</div>`;
+  }
+  if (p.deplacee && p.statut !== "fait") h += `<div class="raison">↪ Déplacée depuis ${jourLong(s.date)}</div>`;
   if (a) h += `<div class="fait-txt">✓ ${km(a.dist)} km en ${duree(a.temps)} · ${allure(a.temps / (a.dist / 1000))}/km${a.fc ? ` · ${a.fc} bpm` : ""}</div>`;
+  if (p.suggestion && !compact) h += `<div class="suggestion"><div>💡 <b>${esc(p.suggestion.titre)}</b><small>${esc(p.suggestion.detail)}</small></div></div>`;
+  // boutons : faite, déplacer, remettre
+  const btns = [];
+  if ((p.statut === "prevu" || p.statut === "manque") && p.date <= auj) btns.push(bouton("✓ Fait", "fait", "petit", { id: s.id, date: p.date }));
+  if (p.suggestion && !compact) btns.push(bouton(`Déplacer au ${jourCourt(p.suggestion.date)}`, "deplacer", "bleu petit", { id: s.id, d: p.suggestion.date }));
+  if (p.deplacee && p.statut !== "fait") btns.push(bouton(`↩︎ Remettre au ${jourCourt(s.date)}`, "remettre", "ghost petit", { id: s.id }));
+  if (btns.length) h += `<div class="boutons">${btns.join("")}</div>`;
   return h + "</div>";
 }
 
@@ -1128,21 +1193,23 @@ function ecranAujourdhui(plan) {
   const duJour = plan.filter(p => p.date === auj);
   const prevue = duJour.find(p => p.statut === "prevu"), moment = momentDuJour(auj, D.choix, r, auj, mn), dur = prevue?.seance.duree || 60;
 
-  // carte vedette : le meilleur moment, chaque facteur expliqué
-  let c = segmente([["matin", "🌅 Matin"], ["soir", "🌇 Soir"]], moment, "moment", { jour: auj });
+  // carte vedette : le meilleur moment (ou la météo à l'heure fixée), chaque facteur expliqué
+  const fixeH = prevue ? hMin(prevue.seance.heure) : null;
+  let c = fixeH != null ? "" : segmente([["matin", "🌅 Matin"], ["soir", "🌇 Soir"]], moment, "moment", { jour: auj });
   if (!prev) c += `<div class="squelette"></div>`;
   else {
-    const cr = { matin: meilleurCreneau(prev, auj, "matin", dur, r, mn + 10), soir: meilleurCreneau(prev, auj, "soir", dur, r, mn + 10) };
-    const x = cr[moment], autre = moment === "matin" ? "soir" : "matin", quand = moment === "matin" ? "Ce matin" : "Ce soir";
+    const cr = fixeH != null ? { matin: null, soir: null } : { matin: meilleurCreneau(prev, auj, "matin", dur, r, mn + 10), soir: meilleurCreneau(prev, auj, "soir", dur, r, mn + 10) };
+    const x = fixeH != null ? creneauA(prev, auj, fixeH, dur, r) : cr[moment], autre = moment === "matin" ? "soir" : "matin";
+    const quand = fixeH != null ? "Départ à heure fixe" : moment === "matin" ? "Ce matin" : "Ce soir";
     c += `<div class="vedette-haut">${anneau(x ? x.note : 0)}<div>`
-      + (x ? `<div class="surtitre">${quand} · ${motNote(x.note)}</div><div class="cr-h">${libelleCreneau(x)}</div><div>${etoiles(x.etoiles)} <span class="muted petit">${prevue ? `pour ta séance de ${dur} min` : `pour ${dur} min`}</span></div>`
+      + (x ? `<div class="surtitre">${quand} · ${motNote(x.note)}</div><div class="cr-h">${fixeH != null ? `🕘 ${heureMin(fixeH)}` : libelleCreneau(x)}</div><div>${etoiles(x.etoiles)} <span class="muted petit">${prevue ? `pour ta séance de ${dur} min` : `pour ${dur} min`}</span></div>`
            : `<div class="surtitre">${quand}</div><div class="cr-h">${moment === "matin" ? "C'est passé" : "Plus de créneau"}</div>${cr[autre] ? "" : muted("Regarde demain dans l'onglet Semaine.")}`)
       + `</div></div>`;
     if (x) {
       const fs = [...x.facteurs].sort((a, b) => b.pts - a.pts || RANG[b.etat] - RANG[a.etat]);
       c += `<div class="surtitre">Pourquoi cette note</div><div class="facteurs">${fs.map(fact).join("")}</div>`
         + `<p class="muted petit">La note part de 100 : chaque facteur défavorable retire des points. On garde l'heure la moins bonne du créneau.</p>`;
-      const autres = autresHeures(prev, auj, x, r, mn + 10);
+      const autres = fixeH != null ? [] : autresHeures(prev, auj, x, r, mn + 10);
       if (autres.length) c += `<div class="surtitre">Le reste ${moment === "matin" ? "de la matinée" : "de la soirée"}</div><div class="autres">${autres.map(g => `<div class="autre"><span class="ah">${g.debut}h–${g.fin}h</span><span class="ar">${g.f ? `${g.f.ic} ${esc(g.f.nom)} : ${esc(g.f.val)}` : "✓ presque aussi bien"}</span><span class="np ${niveauNote(g.note)}">${g.note}</span></div>`).join("")}</div>`;
       c += `<div class="surtitre">Tenue conseillée · ressenti ${Math.round(x.ressenti)}°</div><div class="tenue">${tenue(x, dur).map(t => `<span>${esc(t)}</span>`).join("")}</div>`;
     }
@@ -1160,7 +1227,7 @@ function ecranAujourdhui(plan) {
         + `<p class="muted petit">Chaque colonne : note, température ressentie, risque de pluie, vent. La barre de couleur en bas indique la lumière.</p>`;
     }
   }
-  h += carte(c, "Meilleur moment pour courir", "vedette");
+  h += carte(c, fixeH != null ? `Météo pour ton départ à ${heureMin(fixeH)}` : "Meilleur moment pour courir", "vedette");
 
   // séance du jour, avec allure conseillée et chaussures
   let sj = duJour.length ? duJour.map(p => carteSeance(p)).join("")
@@ -1191,19 +1258,19 @@ function ecranSemaine(plan) {
   const titre = { 0: "Cette semaine", 1: "Semaine prochaine", "-1": "Semaine dernière" }[U.semaine] || `Semaine du ${dateCourte(debut)}`;
   let h = `<div class="nav-sem">${bouton("‹", "sem", "ghost petit", { d: -1 })}<div><b>${titre}</b><div class="muted petit">${dateCourte(debut)} – ${dateCourte(jours[6])}</div></div>${bouton("›", "sem", "ghost petit", { d: 1 })}</div>`;
   h += carte(`<div class="trois"><div><b>${items.length}</b><span>séances</span></div><div><b>${Math.floor(min / 60)}h${pad(min % 60)}</b><span>prévues</span></div><div><b>${km(sorties.reduce((t, a) => t + a.dist, 0))} km</b><span>courus</span></div></div>`);
-  const bouges = items.filter(p => p.deplacee && p.statut === "prevu").length;
-  if (bouges) h += muted(`↪ ${bouges} séance(s) déplacée(s) automatiquement selon la météo et ton planning.`);
+  const props = items.filter(p => p.suggestion).length;
+  if (props) h += muted(`💡 ${props} proposition${props > 1 ? "s" : ""} de meilleur jour selon la météo. Rien ne bouge sans ton accord.`);
   for (const d of jours) {
     const its = items.filter(p => p.date === d), w = D.prev?.jours[d];
     const met = w ? `${emoji(w.code)} ${Math.round(w.tmin)}°/${Math.round(w.tmax)}°${w.pluie >= 1 ? ` · ${w.pluie.toFixed(0)} mm` : ""}` : "";
-    const choix = d >= auj && d <= ajoute(auj, HORIZON) && its.some(p => p.statut === "prevu") ? segmente([["matin", "🌅"], ["soir", "🌇"]], momentDuJour(d, D.choix, D.reglages, auj, mn), "moment", { jour: d }, "mini") : "";
+    const choix = d >= auj && d <= ajoute(auj, HORIZON) && its.some(p => p.statut === "prevu" && hMin(p.seance.heure) == null) ? segmente([["matin", "🌅"], ["soir", "🌇"]], momentDuJour(d, D.choix, D.reglages, auj, mn), "moment", { jour: d }, "mini") : "";
     const hors = sorties.filter(a => dateDe(a) === d && !its.some(p => p.sortie?.id === a.id));
     let corps = its.map(p => carteSeance(p)).join("") + hors.map(a => `<div class="fait-txt">+ Sortie hors programme : ${esc(a.nom)} · ${km(a.dist)} km</div>`).join("");
     if (!corps) corps = `<div class="repos">Repos</div>`;
     h += `<div class="jour"><div class="jh"><b class="${d === auj ? "auj" : d < auj ? "passe" : ""}">${d === auj ? "Aujourd'hui" : jourCourt(d)}${D.reglages.jours_impossibles.includes(jsem(d)) ? " · indisponible" : ""}</b><span class="muted petit">${met}</span>${choix}</div>${corps}</div>`;
   }
   h += bouton("+ Ajouter une séance", "ouvrir-seance", "", { date: U.semaine === 0 ? auj : debut }) + bouton("Importer tout un programme", "vue", "ghost", { v: "import" });
-  h += muted("Les séances non verrouillées peuvent bouger de 2 jours maximum dans leur semaine pour éviter la pluie, le froid, le vent ou la nuit. Deux séances dures ne tombent jamais deux jours de suite. Une séance clé non faite est replacée plus tard dans la semaine.");
+  h += muted("Les séances restent au jour prévu. Si la météo est nettement meilleure un autre jour (2 jours maximum, dans la même semaine), l'appli te le propose avec un bouton « Déplacer », et « Remettre » les ramène au jour d'origine. Une séance clé manquée peut être rattrapée plus tard dans la semaine. Les courses et les séances avec une heure de départ ne bougent jamais.");
   return h;
 }
 
@@ -1429,7 +1496,10 @@ function ecranSeance() {
     + champ("Date prévue dans le programme", "date", { type: "date" }) + champ("Titre", "titre", { ph: "ex. 6 × 400 m" })
     + champ("Détails", "details", { multi: true, ph: "ex. 15' échauffement, 6 × 400 m récup 1'30, 10' retour au calme" })
     + `<div class="ligne">${champ("Durée (min)", "duree", { type: "number", extra: 'inputmode="numeric" min="1"' })}${champ("Distance (km, facultatif)", "km", { extra: 'inputmode="decimal"' })}</div>`
-    + muted("Le jour peut-il bouger selon la météo ?") + segmente([["non", "Oui, ±2 jours"], ["oui", "🔒 Jour fixe"]], f.fixe || f.type === "course" ? "oui" : "non", "f-fixe")
+    + champ(f.type === "course" ? "Heure du départ de la course" : "Heure de départ (facultatif)", "heure", { type: "time" })
+    + muted(f.type === "course" ? "La course a lieu à cette heure : l'appli te donne la météo prévue au départ, sans proposer d'autre moment."
+      : "Laisse vide pour que l'appli te propose le meilleur moment de la journée. Avec une heure, la séance reste à cette heure.")
+    + (f.type === "course" ? "" : muted("Si un autre jour a une bien meilleure météo :") + segmente([["non", "💡 Propose-le-moi"], ["oui", "🔒 Jamais"]], f.fixe ? "oui" : "non", "f-fixe"))
     + bouton("Enregistrer", "seance-ok", "bleu") + (f.id ? bouton("Supprimer", "seance-suppr", "danger") : "");
 }
 const EXEMPLE = `16/12 ; 45 ; Footing ; endurance tranquille
@@ -1467,7 +1537,9 @@ function ecranChaussure() {
 }
 function ecranSortie() {
   const f = U.form, noms = [...new Set([...D.chaussures.filter(c => !c.retiree).map(c => c.lien || c.nom), ...D.acts.map(a => a.chaussure).filter(Boolean)])];
-  return champ("Nom", "nom", { ph: "ex. Footing du matin" })
+  const sc = f.seance && D.seances.find(x => x.id === f.seance);
+  return (sc && !f.id ? `<div class="conseil"><span>✓</span><div>Pré-rempli avec ta séance « ${esc(sc.titre)} »<small>Corrige seulement ce qui a changé (distance, durée, fréquence cardiaque…) puis Enregistrer.</small></div></div>` : "")
+    + champ("Nom", "nom", { ph: "ex. Footing du matin" })
     + `<div class="ligne">${champ("Date", "date", { type: "date" })}${champ("Heure", "heure", { type: "time" })}</div>`
     + `<div class="ligne">${champ("Distance (km)", "km", { extra: 'inputmode="decimal"', ph: "10,2" })}${champ("Durée", "duree", { ph: "55 ou 1h05 ou 54:30" })}</div>`
     + `<div class="ligne">${champ("FC moyenne (facultatif)", "fc", { type: "number", extra: 'inputmode="numeric"' })}${champ("Dénivelé + (m, facultatif)", "deniv", { type: "number", extra: 'inputmode="numeric"' })}</div>`
@@ -1482,7 +1554,10 @@ let dernierEcran = null, derniersBandeaux = "";
 function afficher() {
   try {
     let entete, corps;
-    if (U.vue) { entete = `${bouton("‹ Retour", "retour", "ghost petit")}<b>${VUES[U.vue][0]}</b><span></span>`; corps = VUES[U.vue][1](); }
+    if (U.vue) {
+      const ok = { seance: "seance-ok", chaussure: "ch-ok", sortie: "sortie-ok" }[U.vue];
+      entete = `${bouton("‹ Retour", "retour", "ghost petit")}<b>${VUES[U.vue][0]}</b>${ok ? bouton("Enregistrer", ok, "petit") : "<span></span>"}`; corps = VUES[U.vue][1]();
+    }
     else {
       entete = `<span></span><b>${ONGLETS.find(o => o[0] === U.onglet)[2]}</b><button class="btn ghost rond ${U.occupe ? "tourne" : ""}" data-action="actualiser" aria-label="Actualiser la météo">↻</button>`;
       const plan = U.onglet === "auj" || U.onglet === "semaine" ? planActuel() : null;
@@ -1509,6 +1584,7 @@ function afficher() {
     nav.querySelector(".pastille-nav").style.transform = `translateX(${idx * 100}%)`;
     // petit rebond sur le contrôle qu'on vient de toucher
     if (U.flash) { document.querySelectorAll(U.flash).forEach(el => el.classList.add("flash")); U.flash = null; }
+    sauverEcran();
   } catch (e) {
     document.getElementById("app").innerHTML = `<div class="bandeau erreur">Erreur d'affichage : ${esc(e.message)}</div>`;
     console.error(e);
@@ -1564,7 +1640,7 @@ async function auChangement(ev) {
       const { activites, ignorees } = activitesDepuisCsv(texte);
       if (!activites.length) throw new Error("Aucune course à pied trouvée dans ce fichier.");
       const parId = new Map(D.acts.filter(a => a.source === "strava").map(a => [a.id, a]));
-      for (const a of activites) parId.set(a.id, a);
+      for (const a of activites) { const ancien = parId.get(a.id); if (ancien?.seance) a.seance = ancien.seance; parId.set(a.id, a); }
       // une sortie ajoutée à la main qui existe aussi dans Strava est remplacée par celle de Strava (pas de doublon)
       const strava = [...parId.values()], garderMain = [], prises = new Set();
       let fusionnees = 0;
@@ -1576,6 +1652,7 @@ async function auChangement(ev) {
         fusionnees++;
         if (!s.chaussure && m.chaussure) s.chaussure = m.chaussure;   // on garde la chaussure choisie à la main
         if (!s.fc && m.fc) s.fc = m.fc;
+        if (m.seance) s.seance = m.seance;   // la séance reste « faite »
       }
       garder("acts", [...strava, ...garderMain].sort((a, b) => a.debut.localeCompare(b.debut)));
       garder("importe", { date: maintenant().auj, nb: activites.length });
@@ -1616,8 +1693,8 @@ function auClic(ev) {
     // séances du programme
     case "ouvrir-seance": {
       const s = D.seances.find(x => x.id === a("id"));
-      ouvrir("seance", s ? { id: s.id, type: s.type, date: s.date, titre: s.titre, details: s.details || "", duree: String(s.duree), km: s.km ? nombre(s.km, 1) : "", fixe: !!s.fixe }
-        : { type: "footing", date: a("date", auj), duree: "45", fixe: false });
+      ouvrir("seance", s ? { id: s.id, type: s.type, date: s.date, titre: s.titre, details: s.details || "", duree: String(s.duree), km: s.km ? nombre(s.km, 1) : "", fixe: !!s.fixe, heure: s.heure || "" }
+        : { type: "footing", date: a("date", auj), duree: "45", fixe: false, heure: "" });
       break;
     }
     case "f-type": f.type = a("v"); break;
@@ -1626,11 +1703,25 @@ function auClic(ev) {
       const d = lireDate(f.date, an), du = entier(f.duree);
       if (!d) { signaler("Choisis une date."); break; }
       if (du <= 0) { signaler("Durée en minutes manquante."); break; }
-      const s = { id: f.id || nouvelId(), date: d, type: f.type, titre: (f.titre || "").trim().slice(0, 80) || TYPES[f.type].nom, details: (f.details || "").trim().slice(0, 400), duree: du, km: f.km ? num(f.km) : null, fixe: !!f.fixe || f.type === "course" };
+      const s = { id: f.id || nouvelId(), date: d, type: f.type, titre: (f.titre || "").trim().slice(0, 80) || TYPES[f.type].nom, details: (f.details || "").trim().slice(0, 400), duree: du, km: f.km ? num(f.km) : null, fixe: !!f.fixe || f.type === "course", heure: hMin(f.heure) != null ? hTexte(hMin(f.heure)) : null };
+      if (s.type === "course" && !s.heure && !confirm("Pas d'heure de départ pour cette course : l'appli proposera un moment. Enregistrer quand même ?")) break;
       garder("seances", [...D.seances.filter(x => x.id !== s.id), s].sort((x, y) => x.date.localeCompare(y.date)));
       const pl = { ...D.places }; delete pl[s.id]; garder("places", pl);
       U.vue = null; U.form = {}; break;
     }
+    // séance faite : la sortie est pré-remplie avec la séance, il n'y a qu'à corriger
+    case "fait": {
+      const s = D.seances.find(x => x.id === a("id")); if (!s) break;
+      const p = planActuel().find(x => x.seance.id === s.id), jour = a("date", auj) <= auj ? a("date", auj) : auj;
+      const de60 = ajoute(auj, -60), al = totaux(sortiesEntre(D.acts, de60, auj), de60, auj).allure || 390;
+      const dep = hMin(s.heure) ?? p?.creneau?.debut ?? new Date().getHours() * 60;
+      const cp = chaussurePour(s.type, D.chaussures.map(c => etatChaussure(c, D.acts, auj)));
+      ouvrir("sortie", { nom: s.titre, date: jour, heure: hTexte(dep), km: nombre(s.km || s.duree * 60 / al, 1), duree: String(s.duree), fc: "", deniv: "",
+        chaussure: cp ? cp.e.ch.lien || cp.e.ch.nom : "", seance: s.id });
+      break;
+    }
+    case "deplacer": garder("places", { ...D.places, [a("id")]: a("d") }); U.message = `Séance déplacée au ${jourLong(a("d"))}. « Remettre » la ramène au jour prévu.`; break;
+    case "remettre": { const pl = { ...D.places }; delete pl[a("id")]; garder("places", pl); break; }
     case "seance-suppr": if (confirm("Supprimer cette séance ?")) { garder("seances", D.seances.filter(x => x.id !== f.id)); U.vue = null; U.form = {}; } break;
     // import du programme
     case "vue": ouvrir(a("v"), { mode: "ajouter" }); break;
@@ -1649,7 +1740,7 @@ function auClic(ev) {
       const s = D.acts.find(x => x.id === a("id"));
       if (s && s.source !== "main") { U.message = "Cette sortie vient de Strava : elle se met à jour au prochain import."; break; }
       const der = [...D.acts].reverse().find(x => x.chaussure);
-      ouvrir("sortie", s ? { id: s.id, nom: s.nom, date: dateDe(s), heure: s.debut.slice(11, 16), km: km(s.dist, 2), duree: duree(s.temps).replace(" min", ""), fc: s.fc ? String(s.fc) : "", deniv: s.deniv ? String(s.deniv) : "", chaussure: s.chaussure || "" }
+      ouvrir("sortie", s ? { id: s.id, nom: s.nom, date: dateDe(s), heure: s.debut.slice(11, 16), km: km(s.dist, 2), duree: duree(s.temps).replace(" min", ""), fc: s.fc ? String(s.fc) : "", deniv: s.deniv ? String(s.deniv) : "", chaussure: s.chaussure || "", seance: s.seance || "" }
         : { nom: "Course", date: auj, heure: `${pad(new Date().getHours())}:00`, chaussure: der?.chaussure || "" });
       break;
     }
@@ -1659,11 +1750,11 @@ function auClic(ev) {
       if (!dist || dist <= 0) { signaler("Distance en km manquante."); break; }
       if (!t) { signaler("Durée manquante (ex. 55 ou 1h05)."); break; }
       const s = { id: f.id || "m" + nouvelId(), nom: (f.nom || "Course").trim().slice(0, 100), sport: "run", debut: `${d}T${/^\d{2}:\d{2}$/.test(f.heure || "") ? f.heure : "08:00"}:00`,
-        dist: Math.round(dist * 1000), temps: t, deniv: entier(f.deniv), fc: entier(f.fc) > 40 ? entier(f.fc) : null, chaussure: f.chaussure || null, source: "main" };
+        dist: Math.round(dist * 1000), temps: t, deniv: entier(f.deniv), fc: entier(f.fc) > 40 ? entier(f.fc) : null, chaussure: f.chaussure || null, source: "main", seance: f.seance || null };
       const deja = !f.id && D.acts.find(x => x.source === "strava" && memeSortie(s, x));
       if (deja && !confirm(`Strava contient déjà « ${deja.nom} » ce jour-là (${km(deja.dist)} km). L'ajouter quand même ?`)) break;
       garder("acts", [...D.acts.filter(x => x.id !== s.id), s].sort((x, y) => x.debut.localeCompare(y.debut)));
-      U.vue = null; U.form = {}; U.message = "Sortie enregistrée ✓"; break;
+      U.vue = null; U.form = {}; U.message = s.seance ? "Séance marquée comme faite ✓" : "Sortie enregistrée ✓"; break;
     }
     case "sortie-suppr": if (confirm("Supprimer cette sortie ?")) { garder("acts", D.acts.filter(x => x.id !== f.id)); U.vue = null; U.form = {}; } break;
     // chaussures
@@ -1718,8 +1809,20 @@ if (typeof window !== "undefined" && !window.__TEST__) {
     if (getComputedStyle(b).position === "static") b.style.position = "relative";
     b.style.overflow = "hidden"; b.appendChild(o); setTimeout(() => o.remove(), 650);
   }, { passive: true });
+  // chaque frappe dans un formulaire est gardée tout de suite : rien n'est perdu si on quitte l'appli
+  const garderSaisie = ev => { const el = ev.target; if (el.dataset?.f) { U.form[el.dataset.f] = el.value; sauverEcran(); } };
+  document.addEventListener("input", garderSaisie);
+  document.addEventListener("change", garderSaisie);
+  const toutGarder = () => { lireFormulaire(); sauverEcran(); };
+  window.addEventListener("pagehide", toutGarder);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") toutGarder(); });
+  // demande au téléphone de ne pas effacer les données de l'appli
+  navigator.storage?.persist?.().catch(() => {});
   charger();
-  const [h, sous] = location.hash.slice(1).split("-"); if (ONGLETS.some(o => o[0] === h)) U.onglet = h;
+  // on reprend là où on en était (onglet, formulaire en cours…)
+  const e = lire("ecran", null);
+  if (e) { for (const k of ETAT) if (k in e) U[k] = e[k]; if (U.vue && !VUES[U.vue]) U.vue = null; if (!U.form || typeof U.form !== "object") U.form = {}; }
+  const [h, sous] = location.hash.slice(1).split("-"); if (ONGLETS.some(o => o[0] === h)) { U.onglet = h; U.vue = null; }
   if (SOUS_AN.some(o => o[0] === sous)) U.an = sous;
   afficher();
   lancer(() => majMeteo());
