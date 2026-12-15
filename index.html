@@ -1486,8 +1486,10 @@ function ecranReglages() {
   h += carte(muted("Tout est enregistré uniquement sur ce téléphone. Fais une sauvegarde de temps en temps (par exemple dans Fichiers ou iCloud Drive).")
     + bouton("💾 Sauvegarder mes données", "sauver", "ghost") + `<label class="btn ghost">↩︎ Restaurer une sauvegarde<input type="file" accept=".json,application/json" data-import="sauvegarde"></label>`
     + bouton("Tout effacer sur ce téléphone", "tout-effacer", "danger"), "Mes données");
-  return h;
+  return h + `<p class="muted petit" style="text-align:center">Mes Courses · version ${VERSION}</p>`;
 }
+/** À changer à chaque mise en ligne : permet de vérifier que le téléphone a bien la nouvelle version */
+const VERSION = "15 décembre 2026 (v1.1)";
 
 // ---------- formulaires
 function ecranSeance() {
